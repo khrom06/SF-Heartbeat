@@ -9,6 +9,9 @@
 
 <p align="center"><img src="assets/heartbeat.png" alt="SF Heartbeat card, dark and light" width="780"></p>
 
+<p align="center"><img src="assets/heartbeat.gif" alt="SF Heartbeat card: a silent thermometer, an unavailable contact and a low battery appear, then clear when fixed" width="460"></p>
+<p align="center"><sub>Animated with the real card and invented data ("Alex", fake sensors): not a real home. <a href="https://khrom06.github.io/SF-Heartbeat/">Try it live</a>.</sub></p>
+
 Same HUD look as [SF Cards](https://github.com/khrom06/SF-Cards): the cards sit side by side on one dashboard.
 
 > **Why this exists.** A Zigbee thermometer stops reporting (coordinator radio stuck, dead router, flat battery). Home Assistant keeps the last value for hours and never shows `unavailable`, so no alert and no automation notices. The room can go cold or hot unseen. SF Heartbeat looks at **when the entity last reported**, not only at its state.
