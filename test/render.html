@@ -5,6 +5,7 @@
   const { check, eq, state, ago, hass, mount, text, q, done } = T, H = window.__sfHeartbeat;
   const cfg = (o) => ({ watch: [], ignore: [], max_silence: 2, scan_unavailable: true, battery_threshold: 20, domains: ["sensor", "binary_sensor", "switch"], ...o });
   const now = Date.now();
+  let loaded = 0; window.loadCardHelpers = async () => { loaded++; return { createCardElement: async () => ({ constructor: { getConfigElement: async () => {} } }) }; };   // before any editor exists: sfLoadHaForm runs once
 
   // --- logic ---
   const S = Object.fromEntries([
@@ -110,7 +111,8 @@
     const st = C.getStubConfig(hs);
     eq(st.watch, ["sensor.h_ok", "sensor.t_ok", "sensor.t_ok2"], "stub: three fresh temperature/humidity sensors of this installation");
     eq(C.getStubConfig(hass([])).watch, [], "stub on an installation with no such sensor"); eq(C.getStubConfig().watch, [], "stub without hass");
-    eq(C.getStubConfig(hs).scan_unavailable, true, "stub keeps scan_unavailable on");
+    eq(Object.keys(C.getStubConfig(hs)), ["watch"], "stub writes only `watch`: the other options keep their defaults (scan_unavailable is on by default)");
+    eq(mount("sf-heartbeat-card", { watch: [] }, hass([state("sensor.u", "unavailable")])).shadowRoot.querySelectorAll(".row").length, 1, "default scan_unavailable lists unavailable entities without being written");
     const e = mount("sf-heartbeat-card", st, hass(Object.values(hs.states).filter((x) => x.state !== "unavailable"))); check(text(e).includes("All sensors reporting") && q(e, ".tag.ok").length === 1, "a card made from the stub starts green");
   }
 
@@ -156,6 +158,27 @@
         for (const d of q(e, ".dot")) check(d.getAttribute("aria-hidden") === "true", "status dot is hidden from assistive technology");
       }
     }
+  }
+
+  // ---------- editor: only what the user changes is written (review fixes) ----------
+  {
+    const C = customElements.get("sf-heartbeat-card");
+    const open = (cfg) => { const ed = C.getConfigElement(); document.body.appendChild(ed); ed.hass = { language: "en", states: {} }; ed.setConfig(cfg); const f = ed.querySelector("ha-form"); let out = null; ed.addEventListener("config-changed", (ev) => { out = ev.detail.config; }); return { ed, f, get out() { return out; }, send: (v) => f.dispatchEvent(new CustomEvent("value-changed", { detail: { value: v } })) }; };
+    await T.sleep(10); check(loaded >= 1, "the editor loads Home Assistant's form components (loadCardHelpers called)");
+    const yaml = { type: "custom:sf-heartbeat-card", watch: ["sensor.a", { entity: "sensor.b", max_silence: 6 }], ignore: ["_rssi$"], domains: ["sensor"], language: "fr", battery_threshold: 20 };
+    let o = open(yaml); o.send({ ...o.f.data }); eq(o.out, yaml, "an untouched form returns the configuration exactly as it was (no default written)");
+    o = open(yaml); o.send({ ...o.f.data, title: "My sensors" }); eq(o.out, { ...yaml, title: "My sensors" }, "changing only the title adds only the title");
+    o = open({ type: "custom:sf-heartbeat-card", watch: "sensor.only" }); o.send({ ...o.f.data, title: "T" }); eq(o.out, { type: "custom:sf-heartbeat-card", watch: "sensor.only", title: "T" }, "a `watch` written as a string is left as is");
+    o = open({ type: "custom:sf-heartbeat-card" }); o.send({ ...o.f.data }); eq(o.out, { type: "custom:sf-heartbeat-card" }, "defaults shown in the form are not written");
+    o = open({ type: "custom:sf-heartbeat-card" }); o.send({ ...o.f.data, max_silence: 4, scan_unavailable: false }); eq(o.out, { type: "custom:sf-heartbeat-card", max_silence: 4, scan_unavailable: false }, "changed values are written");
+    o = open({ type: "custom:sf-heartbeat-card", max_silence: 2 }); o.send({ ...o.f.data }); eq(o.out.max_silence, 2, "a value already in the YAML stays, even if equal to the default");
+    // typing: emptying a number field must not put the default back when Home Assistant echoes the configuration
+    o = open({ type: "custom:sf-heartbeat-card", max_silence: 5 }); const dataBefore = o.f.data;
+    const emptied = { ...o.f.data }; delete emptied.max_silence; o.send(emptied); check(!("max_silence" in o.out), "emptied field is removed from the configuration");
+    o.ed.setConfig(o.out); check(o.f.data === dataBefore, "the echo of our own change does not reset the form data (no default put back while typing)");
+    o.ed.setConfig({ type: "custom:sf-heartbeat-card", max_silence: 9 }); check(o.f.data !== dataBefore && o.f.data.max_silence === 9, "a configuration that did not come from the editor does reset the form");
+    o = open({ type: "custom:sf-heartbeat-card", watch: ["sensor.a", { entity: "sensor.b", max_silence: 6 }] }); o.send({ ...o.f.data, watch: ["sensor.b", "sensor.c"] });
+    eq(o.out.watch, [{ entity: "sensor.b", max_silence: 6 }, "sensor.c"], "changed watch list keeps per-entity limits"); o.send({ ...o.f.data, watch: [] }); check(!("watch" in o.out), "emptied watch list is removed");
   }
   done();
 })().catch((e) => { document.getElementById("result").textContent = JSON.stringify({ ok: false, checks: 0, failures: ["exception: " + e.message] }); });

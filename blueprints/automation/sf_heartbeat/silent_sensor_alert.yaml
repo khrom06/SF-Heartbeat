@@ -102,9 +102,10 @@ variables:
   limit_h: !input max_silence
   reminder_hours: !input reminder_hours
   event: "{{ trigger.id }}"
-  # `s.name` is the template state.name: the entity's full name as Home Assistant displays it (on 2026.11 it includes the device name; on older
-  # versions it is the friendly name). It is NOT the `friendly_name` attribute that Home Assistant plans to deprecate, so nothing to change here.
-  # entity_name() / device_name() would need Home Assistant 2026.4+ (entity_name) and would raise this blueprint's min_version for no gain.
+  # `s.name` is the template state.name. In Home Assistant core it is the `friendly_name` attribute of the state when there is one, else the
+  # object id (State.name in homeassistant/core.py). So it follows whatever name Home Assistant writes into `friendly_name`, and it depends on that
+  # attribute, which Home Assistant 2026.11 announces as planned for deprecation. Nothing to change today; if the attribute is ever dropped,
+  # use entity_name() / device_name() instead (entity_name() needs Home Assistant 2026.4+, which would raise min_version).
   silent_list: >-
           {% set ns = namespace(l=[]) %}
           {% for e in watched %}

@@ -2,19 +2,20 @@
 
 ## [Unreleased]
 ### Added
-- Visual editor (`ha-form`) for `sf-heartbeat-card`: title, sensors to watch, maximum silence, "also list unavailable entities", battery threshold, rows, theme, in the 11 languages. Per-sensor limits (`watch: [{entity, max_silence}]`) and `ignore` are kept untouched when editing and remain YAML-only (the editor says so).
-- `getStubConfig(hass)` fills a new card with up to three temperature/humidity sensors of the user's own installation that reported within the last hour, instead of an empty list.
+- Visual editor (`ha-form`) for `sf-heartbeat-card`: title, sensors to watch, maximum silence, "also list unavailable entities", battery threshold, rows, theme, in the 11 languages. Only the fields you change are written: opening the editor or changing the title never adds a default value to the YAML, and every other key (`ignore`, `domains`, `language`, per-sensor limits `watch: [{entity, max_silence}]`, a `watch` written as a single string) stays exactly as it was; those remain YAML-only (the editor says so). Emptying a number field no longer puts the default back while you type. The editor loads Home Assistant's form components first (`sfLoadHaForm`), as SF-Cards does.
+- `getStubConfig(hass)` fills a new card with up to three temperature/humidity sensors of the user's own installation that reported within the last hour, instead of an empty list. It writes only `watch`: `scan_unavailable`, `max_silence` and `battery_threshold` are the card's defaults and are no longer written into every new card (the card still lists unavailable entities by default, as before).
 - Welcome message (translated) when nothing is configured to be watched, and a visible message when `watch` is not a valid list, instead of an empty "all sensors reporting".
 - README: plain-language introduction (the "sensor shows an old value" case first), glossary, Marketplace-first installation aligned with SF-Cards, troubleshooting section.
 
 ### Changed
 - Entity names go through one helper (`sfName`): `hass.formatEntityName(stateObj)` when the frontend provides it (Home Assistant 2026.4+, needed for the 2026.11 "device + entity" naming and the planned `friendly_name` deprecation), else the `friendly_name` attribute, else the entity id. A throwing, empty or non-string result falls back. The card also re-renders when a name changes.
 - `watch: sensor.x` (a single id) and `ignore: "pattern"` (a single string) are accepted instead of being silently ignored.
-- Accessibility: rows are at least 44 px high, every text is at least 12 px (tags, secondary text and sub-headings were 10-11 px), rows have an accessible name, status dots are hidden from assistive technology. Contrast: dark `--sf-red` `#ff3355` -> `#ff4d6d` and light `--sf-amber` `#a85f00` -> `#8f5000` so that every text colour reaches 4.5:1 on the card background (these two tokens are shared with SF-Cards; the other cards of the family are unchanged by this release).
-- Blueprint *silent sensor alert*: documented that `state.name` (not the `friendly_name` attribute) is used and needs no change for the 2026.11 naming.
+- Accessibility: rows are at least 44 px high, every text is at least 12 px (tags, secondary text and sub-headings were 10-11 px), rows have an accessible name, status dots are hidden from assistive technology. Contrast: the colour tokens are now the canonical set of the SF family (dark `--sf-red` `#ff4d6a`, light `--sf-cyan` `#006f84`, light `--sf-amber` `#9a5700`, with their `--sf-*-rgb` companions regenerated from the same hex values): every text token reaches 4.5:1 against the three background stops in both themes, enforced by a new rule in `test/lint.js` (which also checks that each `-rgb` variable matches its hex token).
+- Blueprint *silent sensor alert*: documented that `s.name` is the template `state.name`, which in Home Assistant core is the `friendly_name` attribute when there is one (else the object id). Nothing to change today, but it depends on `friendly_name`, which Home Assistant 2026.11 announces as planned for deprecation; `entity_name()` / `device_name()` are the replacement if it is ever dropped. README note added.
+- README: states that all translations were written by Claude and may contain mistakes.
 
 ### Tests
-- 792 render checks (was 282): names with/without `formatEntityName`, hostile names, welcome and error messages, stub config, editor, target size, text size and contrast in both themes.
+- 805 render checks (was 282): names with/without `formatEntityName`, hostile names, welcome and error messages, stub config, editor, target size, text size and contrast in both themes.
 
 ## [1.0.1]
 ### Changed

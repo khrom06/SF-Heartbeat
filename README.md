@@ -99,7 +99,7 @@ theme: auto                      # auto | dark | light
 * **Names**: the card shows the name Home Assistant gives each entity. On Home Assistant 2026.4 and later it asks the frontend (`hass.formatEntityName`), so on 2026.11 you see "device + entity" like everywhere else; on older versions it reads the `friendly_name` attribute, and falls back to the entity id.
 * **Nothing configured**: if you turn off every source (empty `watch`, `scan_unavailable: false`, `battery_threshold: 0`) the card shows a welcome message instead of a misleading "all good". A `watch` that is not a list of entities gets a visible message too.
 * `scan_unavailable` skips domains that are unavailable by design (`update`, `button`, `device_tracker`, `person`…).
-* Languages: en, fr, es, de, nl, it, pt, pl, ru, zh, ar (right-to-left for Arabic), the same eleven as SF Cards. The card follows the Home Assistant language; set `language: xx` on a card to force one.
+* Languages: en, fr, es, de, nl, it, pt, pl, ru, zh, ar (right-to-left for Arabic), the same eleven as SF Cards. The card follows the Home Assistant language; set `language: xx` on a card to force one. **All translations were written by Claude (an AI), not by professional translators, and may contain mistakes**: corrections are welcome as issues or pull requests.
 * Cost: it re-renders only when the *set* of silent entities changes, plus a 60 s timer to keep the ages current. A busy instance does not make it redraw.
 
 ## The blueprints
@@ -112,6 +112,8 @@ theme: auto                      # auto | dark | light
     title: "{{ 'Sensors silent' if event == 'silent' else 'Sensors back' if event == 'recovered' else 'Still silent' }}"
     message: "{{ silent_names }}"
 ```
+
+The names in `silent_names` / `silent_list` are the template `state.name`: in Home Assistant core that is the state's `friendly_name` attribute when it has one, else the object id. So the blueprint follows whatever name Home Assistant writes there (on 2026.11, device + entity), and it depends on `friendly_name`, which Home Assistant announces as planned for deprecation. Nothing to change today; if the attribute is ever dropped, the blueprint would have to switch to `entity_name()` / `device_name()`.
 
 **Graded repair** — the same entity list, then up to three action blocks. Typical Zigbee setup: step 1 presses the coordinator's *restart radio* button, step 2 restarts the Zigbee2MQTT app (`hassio.addon_restart`/`app_restart`), the failure block sends a "needs a human" notification. After each step it waits and checks whether the sensors are back; if they are, it stops.
 
@@ -134,7 +136,7 @@ theme: auto                      # auto | dark | light
 ## Tests
 
 ```bash
-./test/run.sh   # build check, 792 render checks in headless Chrome (all 11 languages, fake data) and offline blueprint checks
+./test/run.sh   # build check, 805 render checks in headless Chrome (all 11 languages, fake data) and offline blueprint checks
 HA_URL=... HA_TOKEN=... python3 test/blueprint_templates.py   # optional: renders the blueprint templates on a real instance (read-only)
 node test/e2e/heartbeat.mjs                                    # full run on a throw-away Home Assistant
 ```

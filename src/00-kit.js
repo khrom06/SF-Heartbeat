@@ -1,10 +1,10 @@
 // SF-kit 1.0 — shared design tokens and card base class. The same file ships in every SF-* card repository (keep them identical).
 // Visual language: the palette and HUD frame of SF-Cards (https://github.com/khrom06/SF-Cards), so cards from different repos sit side by side.
-const SF_VARS_DARK = `--sf-cyan:#00e5ff; --sf-amber:#ffb300; --sf-red:#ff4d6d; --sf-green:#2bff88; --sf-grey:#5b6b7d; --sf-text:#cfefff; --sf-dim:#7fa3bd;
-    --sf-cyan-rgb:0 229 255; --sf-amber-rgb:255 179 0; --sf-red-rgb:255 51 85; --sf-green-rgb:43 255 136; --sf-fg-rgb:255 255 255; --sf-strong:#fff;
+const SF_VARS_DARK = `--sf-cyan:#00e5ff; --sf-amber:#ffb300; --sf-red:#ff4d6a; --sf-green:#2bff88; --sf-grey:#5b6b7d; --sf-text:#cfefff; --sf-dim:#7fa3bd;
+    --sf-cyan-rgb:0 229 255; --sf-amber-rgb:255 179 0; --sf-red-rgb:255 77 106; --sf-green-rgb:43 255 136; --sf-fg-rgb:255 255 255; --sf-strong:#fff;
     --sf-bg0:#0d2440; --sf-bg1:#06101d; --sf-bg2:#03080f; --sf-on-accent:#03080f; --sf-violet:#b388ff; --sf-violet-rgb:179 136 255;`;
-const SF_VARS_LIGHT = `--sf-cyan:#00798f; --sf-amber:#8f5000; --sf-red:#c8173d; --sf-green:#08783f; --sf-grey:#52687a; --sf-text:#1c3a4e; --sf-dim:#37536a;
-    --sf-cyan-rgb:0 121 143; --sf-amber-rgb:168 95 0; --sf-red-rgb:200 23 61; --sf-green-rgb:8 120 63; --sf-fg-rgb:4 40 62; --sf-strong:#04141f;
+const SF_VARS_LIGHT = `--sf-cyan:#006f84; --sf-amber:#9a5700; --sf-red:#c8173d; --sf-green:#08783f; --sf-grey:#52687a; --sf-text:#1c3a4e; --sf-dim:#37536a;
+    --sf-cyan-rgb:0 111 132; --sf-amber-rgb:154 87 0; --sf-red-rgb:200 23 61; --sf-green-rgb:8 120 63; --sf-fg-rgb:4 40 62; --sf-strong:#04141f;
     --sf-bg0:#fbfdff; --sf-bg1:#eef5fb; --sf-bg2:#e2edf6; --sf-on-accent:#fff; --sf-violet:#6a3bc4; --sf-violet-rgb:106 59 196;`;
 
 const SF_BASE_CSS = `
@@ -99,6 +99,19 @@ class SFCard extends HTMLElement {
     root.innerHTML = `<style>${SF_BASE_CSS}${this.css || ""}</style>${inner}`;
     if (keep) { const n = root.getElementById(keep.id); if (n) { if (n.value !== undefined && n.tagName === "INPUT" && n.type !== "range") n.value = keep.value; n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch (e) { /* not a text input */ } } }
   }
+}
+// Loads Home Assistant's form components (the frontend loads them on demand: without this, an editor opened first shows an empty form).
+let _sfFormReady;
+function sfLoadHaForm() {
+  if (!_sfFormReady) _sfFormReady = (async () => {
+    try {
+      if (customElements.get("ha-form") && customElements.get("ha-entity-picker")) return;
+      const h = await window.loadCardHelpers();
+      const c = await h.createCardElement({ type: "entities", entities: [] });
+      await c.constructor.getConfigElement();
+    } catch (e) { /* the form shows as soon as Home Assistant has loaded its components */ }
+  })();
+  return _sfFormReady;
 }
 const sfRegister = (tag, cls, name, description) => {
   if (!customElements.get(tag)) customElements.define(tag, cls);

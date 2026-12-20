@@ -77,57 +77,70 @@ const HB_I18N_NEW = {
 };
 for (const l of Object.keys(HB_I18N_NEW)) Object.assign(HB_I18N[l], HB_I18N_NEW[l]);
 
-// Visual editor (ha-form). `watch` entries can be {entity, max_silence}: the form only shows the entity ids and the per-entity limits are
-// kept (and edited in YAML), so opening the editor never silently drops a setting.
+// Visual editor (ha-form). Only the fields of the schema are ever written back, and only when the user changed them: opening the editor or
+// editing the title never adds a default value to the YAML, and every other key (ignore, domains, language...) stays exactly as it was.
+// `watch` entries can be {entity, max_silence}: the form shows the entity ids, the per-entity limits are kept (and edited in YAML).
+const HB_ED_DEFAULTS = { max_silence: 2, scan_unavailable: true, battery_threshold: 20, max_rows: 8, theme: "auto" };
+const hbWatchIds = (w) => (typeof w === "string" ? [w] : Array.isArray(w) ? w : []).map((x) => (typeof x === "string" ? x : x && x.entity)).filter((x) => typeof x === "string" && x);
 class SFHeartbeatEditor extends HTMLElement {
-  setConfig(c) { this._cfg = c && typeof c === "object" ? c : {}; this._data = null; this._update(); }
-  set hass(h) { this._hass = h; this._update(); }
+  constructor() { super(); this._cfg = {}; this._hass = null; this._form = null; this._lastEmitted = null; this._schemaLang = null; }
+  setConfig(c) {
+    const cfg = c && typeof c === "object" ? { ...c } : {};
+    // Home Assistant hands back the configuration we just emitted: the form already shows it, and resetting its data would put a default back
+    // into a field the user has just emptied (so that a new value could not be typed).
+    const echo = this._lastEmitted !== null && JSON.stringify(cfg) === this._lastEmitted;
+    this._cfg = cfg; this._sync(!echo);
+  }
+  set hass(h) { this._hass = h; this._sync(false); }
   get hass() { return this._hass; }
   _lang() { const o = this._cfg && this._cfg.language; return typeof o === "string" && o ? o.slice(0, 2).toLowerCase() : sfLang(this._hass); }
-  _update() {
-    if (!this._cfg) return;
-    const L = this._lang(), t = (k) => sfT(HB_I18N, L, k);
-    if (!this._form) {
-      this._form = document.createElement("ha-form");
-      this._form.addEventListener("value-changed", (ev) => this._changed(ev));
-      this.appendChild(this._form);
+  schema(t) {
+    return [
+      { name: "title", selector: { text: {} } },
+      { name: "watch", selector: { entity: { multiple: true } } },
+      { name: "max_silence", selector: { number: { min: 0.25, max: 72, step: 0.25, mode: "box", unit_of_measurement: "h" } } },
+      { name: "scan_unavailable", selector: { boolean: {} } },
+      { name: "battery_threshold", selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
+      { name: "max_rows", selector: { number: { min: 1, max: 50, step: 1, mode: "box" } } },
+      { name: "theme", selector: { select: { mode: "dropdown", options: [{ value: "auto", label: t("th_auto") }, { value: "dark", label: t("th_dark") }, { value: "light", label: t("th_light") }] } } },
+    ];
+  }
+  // What the form displays: the configured values, defaults only for the fields that are not configured (display only, never written back).
+  data() { const c = this._cfg; return { ...HB_ED_DEFAULTS, ...c, title: c.title ?? "", watch: hbWatchIds(c.watch) }; }
+  merge(v) {
+    const out = { ...this._cfg };
+    for (const f of this.schema(() => "")) {
+      const x = v[f.name], was = f.name in this._cfg;
+      if (f.name === "watch") {
+        const shown = hbWatchIds(this._cfg.watch), now = Array.isArray(x) ? x.filter((i) => typeof i === "string" && i) : [];
+        if (JSON.stringify(shown) === JSON.stringify(now)) continue;        // untouched: keep the YAML as written (string, objects with limits)
+        const prev = Array.isArray(this._cfg.watch) ? this._cfg.watch : [];
+        if (!now.length) delete out.watch; else out.watch = now.map((id) => prev.find((p) => p && typeof p === "object" && p.entity === id) || id);
+        continue;
+      }
+      if (x === undefined || x === null || x === "" || (!was && x === HB_ED_DEFAULTS[f.name])) delete out[f.name]; else out[f.name] = x;
     }
-    const f = this._form;
+    return out;
+  }
+  _sync(dataChanged) {
+    sfLoadHaForm();
+    if (!this._form) { this._form = document.createElement("ha-form"); this._form.addEventListener("value-changed", (ev) => this._changed(ev)); this.appendChild(this._form); dataChanged = true; }
+    const f = this._form, L = this._lang(), t = (k) => sfT(HB_I18N, L, k);
     if (this._schemaLang !== L) {
       this._schemaLang = L;
-      f.schema = [
-        { name: "title", selector: { text: {} } },
-        { name: "watch", selector: { entity: { multiple: true } } },
-        { name: "max_silence", selector: { number: { min: 0.25, max: 72, step: 0.25, mode: "box", unit_of_measurement: "h" } } },
-        { name: "scan_unavailable", selector: { boolean: {} } },
-        { name: "battery_threshold", selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
-        { name: "max_rows", selector: { number: { min: 1, max: 50, step: 1, mode: "box" } } },
-        { name: "theme", selector: { select: { mode: "dropdown", options: [{ value: "auto", label: t("th_auto") }, { value: "dark", label: t("th_dark") }, { value: "light", label: t("th_light") }] } } },
-      ];
       const keys = { title: "ed_title", watch: "ed_watch", max_silence: "ed_max_silence", scan_unavailable: "ed_scan", battery_threshold: "ed_battery", max_rows: "ed_rows", theme: "ed_theme" };
       f.computeLabel = (s) => (keys[s.name] ? t(keys[s.name]) : s.name);
       f.computeHelper = (s) => (s.name === "watch" ? t("ed_watch_help") : "");
+      f.schema = this.schema(t);
     }
-    if (!this._data) {
-      const c = this._cfg, w = typeof c.watch === "string" ? [c.watch] : Array.isArray(c.watch) ? c.watch : [];
-      this._data = { title: c.title ?? "", watch: w.map((x) => (typeof x === "string" ? x : x && x.entity)).filter((x) => typeof x === "string" && x),
-        max_silence: sfNum(c.max_silence, 2), scan_unavailable: c.scan_unavailable !== false, battery_threshold: sfNum(c.battery_threshold, 20),
-        max_rows: Math.max(1, Math.round(sfNum(c.max_rows, 8))), theme: c.theme === "dark" || c.theme === "light" ? c.theme : "auto" };
-    }
-    f.hass = this._hass; f.data = this._data;
+    f.hass = this._hass;
+    if (dataChanged) f.data = this.data();
   }
   _changed(ev) {
     ev.stopPropagation();
-    const v = ev.detail && ev.detail.value; if (!v) return;
-    const prev = Array.isArray(this._cfg.watch) ? this._cfg.watch : [];
-    const cfg = { ...this._cfg, ...v };
-    // Keep the per-entity limits of the entities still selected.
-    cfg.watch = (Array.isArray(v.watch) ? v.watch : []).map((id) => prev.find((p) => p && typeof p === "object" && p.entity === id) || id);
-    if (!cfg.title) delete cfg.title;
-    if (cfg.theme === "auto") delete cfg.theme;
-    this._cfg = cfg; this._data = null;
-    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: cfg }, bubbles: true, composed: true }));
-    this._update();
+    this._cfg = this.merge((ev.detail && ev.detail.value) || {});
+    this._lastEmitted = JSON.stringify(this._cfg);
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this._cfg }, bubbles: true, composed: true }));
   }
 }
 if (!customElements.get("sf-heartbeat-card-editor")) customElements.define("sf-heartbeat-card-editor", SFHeartbeatEditor);
@@ -135,14 +148,14 @@ if (!customElements.get("sf-heartbeat-card-editor")) customElements.define("sf-h
 class SFHeartbeatCard extends SFCard {
   static getConfigElement() { return document.createElement("sf-heartbeat-card-editor"); }
   // Card picker preview / first add: watch up to three temperature or humidity sensors of this very installation that reported within the
-  // last hour (so the new card starts green, not with a false alarm). With none, `watch` stays empty and `scan_unavailable` still works.
+  // last hour (so the new card starts green, not with a false alarm). With none, `watch` stays empty and the card still lists unavailable entities (`scan_unavailable` is on by default). Only `watch` is written: the other options keep their defaults.
   static getStubConfig(hass) {
     const states = (hass && hass.states) || {}, now = Date.now();
     const watch = Object.keys(states).sort().filter((id) => {
       const st = states[id], dc = st && st.attributes && st.attributes.device_class;
       return id.startsWith("sensor.") && (dc === "temperature" || dc === "humidity") && st.state !== "unavailable" && st.state !== "unknown" && hbAgeSeconds(st, now) < 3600;
     }).slice(0, 3);
-    return { watch, max_silence: 2, scan_unavailable: true, battery_threshold: 20 };
+    return { watch };
   }
   normalize(c) {
     const hours = sfNum(c.max_silence, 2);
