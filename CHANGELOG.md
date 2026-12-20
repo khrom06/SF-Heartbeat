@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-12-20
 ### Added
 - Visual editor (`ha-form`) for `sf-heartbeat-card`: title, sensors to watch, maximum silence, "also list unavailable entities", battery threshold, rows, theme, in the 11 languages. Only the fields you change are written: opening the editor or changing the title never adds a default value to the YAML, and every other key (`ignore`, `domains`, `language`, per-sensor limits `watch: [{entity, max_silence}]`, a `watch` written as a single string) stays exactly as it was; those remain YAML-only (the editor says so). Emptying a number field no longer puts the default back while you type. The editor loads Home Assistant's form components first (`sfLoadHaForm`), as SF-Cards does.
 - `getStubConfig(hass)` fills a new card with up to three temperature/humidity sensors of the user's own installation that reported within the last hour, instead of an empty list. It writes only `watch`: `scan_unavailable`, `max_silence` and `battery_threshold` are the card's defaults and are no longer written into every new card (the card still lists unavailable entities by default, as before).
