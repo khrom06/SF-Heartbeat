@@ -1,9 +1,9 @@
 // SF-kit 1.0 — shared design tokens and card base class. The same file ships in every SF-* card repository (keep them identical).
 // Visual language: the palette and HUD frame of SF-Cards (https://github.com/khrom06/SF-Cards), so cards from different repos sit side by side.
-const SF_VARS_DARK = `--sf-cyan:#00e5ff; --sf-amber:#ffb300; --sf-red:#ff3355; --sf-green:#2bff88; --sf-grey:#5b6b7d; --sf-text:#cfefff; --sf-dim:#7fa3bd;
+const SF_VARS_DARK = `--sf-cyan:#00e5ff; --sf-amber:#ffb300; --sf-red:#ff4d6d; --sf-green:#2bff88; --sf-grey:#5b6b7d; --sf-text:#cfefff; --sf-dim:#7fa3bd;
     --sf-cyan-rgb:0 229 255; --sf-amber-rgb:255 179 0; --sf-red-rgb:255 51 85; --sf-green-rgb:43 255 136; --sf-fg-rgb:255 255 255; --sf-strong:#fff;
     --sf-bg0:#0d2440; --sf-bg1:#06101d; --sf-bg2:#03080f; --sf-on-accent:#03080f; --sf-violet:#b388ff; --sf-violet-rgb:179 136 255;`;
-const SF_VARS_LIGHT = `--sf-cyan:#00798f; --sf-amber:#a85f00; --sf-red:#c8173d; --sf-green:#08783f; --sf-grey:#52687a; --sf-text:#1c3a4e; --sf-dim:#37536a;
+const SF_VARS_LIGHT = `--sf-cyan:#00798f; --sf-amber:#8f5000; --sf-red:#c8173d; --sf-green:#08783f; --sf-grey:#52687a; --sf-text:#1c3a4e; --sf-dim:#37536a;
     --sf-cyan-rgb:0 121 143; --sf-amber-rgb:168 95 0; --sf-red-rgb:200 23 61; --sf-green-rgb:8 120 63; --sf-fg-rgb:4 40 62; --sf-strong:#04141f;
     --sf-bg0:#fbfdff; --sf-bg1:#eef5fb; --sf-bg2:#e2edf6; --sf-on-accent:#fff; --sf-violet:#6a3bc4; --sf-violet-rgb:106 59 196;`;
 
@@ -24,7 +24,7 @@ const SF_BASE_CSS = `
   .head { display:flex; align-items:center; gap:10px; margin-bottom:14px; font-family:Orbitron, ui-sans-serif, sans-serif; font-weight:700;
     font-size:12px; letter-spacing:.22em; text-transform:uppercase; color:var(--sf-cyan); }
   .head .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .head .tag { font-size:10px; letter-spacing:.12em; padding:2px 8px; border-radius:20px; border:1px solid currentColor; }
+  .head .tag { font-size:12px; letter-spacing:.12em; padding:2px 8px; border-radius:20px; border:1px solid currentColor; }
   .tag.ok { color:var(--sf-green); } .tag.warn { color:var(--sf-amber); } .tag.bad { color:var(--sf-red); }
   .empty { padding:18px 6px; text-align:center; color:var(--sf-dim); letter-spacing:.08em; }
   .err { color:var(--sf-red); padding:10px; border:1px dashed var(--sf-red); border-radius:8px; }
@@ -33,7 +33,7 @@ const SF_BASE_CSS = `
   button { font:inherit; color:inherit; background:rgb(var(--sf-cyan-rgb) / .1); border:1px solid rgb(var(--sf-cyan-rgb) / .35);
     border-radius:8px; padding:6px 12px; cursor:pointer; }
   button:hover { background:rgb(var(--sf-cyan-rgb) / .2); }
-  @media (pointer: coarse) { button, .row { min-height:40px; } }
+  @media (pointer: coarse) { button, .row { min-height:44px; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; } }
 `;
 
@@ -55,7 +55,16 @@ const sfAge = (sec) => {
   const h = Math.floor(m / 60); if (h < 48) return h + " h " + String(m % 60).padStart(2, "0");
   return Math.floor(h / 24) + " d " + (h % 24) + " h";
 };
-const sfName = (st, id) => (st && st.attributes && st.attributes.friendly_name) || id;
+// The one place where an entity's display name is read. Home Assistant 2026.11 changes the default name to "device + entity" and plans to
+// deprecate the `friendly_name` attribute, so: (1) hass.formatEntityName(stateObj) when the frontend provides it (HA 2026.4+; with no name
+// argument it returns the entity's default name), (2) else the friendly_name attribute, (3) else the entity id. Never throws.
+const sfName = (st, id, hass) => {
+  if (st && hass && typeof hass.formatEntityName === "function") {
+    try { const n = hass.formatEntityName(st); if (typeof n === "string" && n.trim()) return n.trim(); } catch (e) { /* fall back to friendly_name */ }
+  }
+  const f = st && st.attributes && st.attributes.friendly_name;
+  return f != null && String(f).trim() ? String(f) : id;
+};
 const sfMoreInfo = (el, entityId) => el.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
 
 // Base class. Subclasses provide: normalize(config) -> config, signature() -> string (cheap; the card re-renders only when it changes),

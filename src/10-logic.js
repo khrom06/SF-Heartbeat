@@ -15,7 +15,8 @@ function hbCompile(list) {
 }
 
 // cfg: { watch: [id | {entity, max_silence}], max_silence (hours), scan_unavailable, ignore: [regex], battery_threshold, domains }
-function hbClassify(states, cfg, now = Date.now()) {
+// `hass` (optional) only serves to read display names through sfName (hass.formatEntityName when available).
+function hbClassify(states, cfg, now = Date.now(), hass = null) {
   const ignore = hbCompile(cfg.ignore), silent = [], low = [];
   const limitDefault = cfg.max_silence * 3600;
   const watched = new Map();
@@ -27,19 +28,19 @@ function hbClassify(states, cfg, now = Date.now()) {
     const st = states[id];
     if (!st) { silent.push({ id, name: id, reason: "missing", age: NaN }); continue; }
     const age = hbAgeSeconds(st, now);
-    if (st.state === "unavailable" || st.state === "unknown") silent.push({ id, name: sfName(st, id), reason: "unavailable", age });
-    else if (age > lim) silent.push({ id, name: sfName(st, id), reason: "stale", age });
+    if (st.state === "unavailable" || st.state === "unknown") silent.push({ id, name: sfName(st, id, hass), reason: "unavailable", age });
+    else if (age > lim) silent.push({ id, name: sfName(st, id, hass), reason: "stale", age });
   }
   const domains = new Set(cfg.domains);
   for (const id of Object.keys(states)) {
     const st = states[id], dom = id.split(".")[0];
     if (cfg.scan_unavailable && !watched.has(id) && domains.has(dom) && !HB_SKIP_DOMAINS.has(dom) && !ignore.some((r) => r.test(id))) {
       total++;
-      if (st.state === "unavailable") silent.push({ id, name: sfName(st, id), reason: "unavailable", age: hbAgeSeconds(st, now) });
+      if (st.state === "unavailable") silent.push({ id, name: sfName(st, id, hass), reason: "unavailable", age: hbAgeSeconds(st, now) });
     }
     if (cfg.battery_threshold > 0 && dom === "sensor" && st.attributes && st.attributes.device_class === "battery" && !ignore.some((r) => r.test(id))) {
       const pct = sfNum(st.state);
-      if (Number.isFinite(pct) && pct <= cfg.battery_threshold) low.push({ id, name: sfName(st, id), pct });
+      if (Number.isFinite(pct) && pct <= cfg.battery_threshold) low.push({ id, name: sfName(st, id, hass), pct });
     }
   }
   // Unavailable entities that are also stale are the same fault: oldest first so the longest-silent sensor leads.
