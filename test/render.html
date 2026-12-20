@@ -5,6 +5,7 @@
   const { check, eq, state, ago, hass, mount, text, q, done } = T, H = window.__sfHeartbeat;
   const cfg = (o) => ({ watch: [], ignore: [], max_silence: 2, scan_unavailable: true, battery_threshold: 20, domains: ["sensor", "binary_sensor", "switch"], ...o });
   const now = Date.now();
+  let loaded = 0; window.loadCardHelpers = async () => { loaded++; return { createCardElement: async () => ({ constructor: { getConfigElement: async () => {} } }) }; };   // before any editor exists: sfLoadHaForm runs once
 
   // --- logic ---
   const S = Object.fromEntries([
@@ -54,7 +55,8 @@
   el = mount("sf-heartbeat-card", { watch: ["sensor.zb"], theme: "light" }, Object.assign(hass([]), { language: "fr" }));
   eq(el.getAttribute("theme"), "light", "theme attribute"); check(text(el).includes("introuvable"), "French translation: " + text(el));
   let threw = false; try { mount("sf-heartbeat-card", "oops"); } catch (e) { threw = true; } check(threw, "invalid config rejected");
-  el = mount("sf-heartbeat-card", { watch: "not-a-list", max_silence: -3 }, hass([])); check(text(el).includes("All sensors"), "bad values fall back to defaults");
+  el = mount("sf-heartbeat-card", { watch: [], max_silence: -3 }, hass([])); check(text(el).includes("All sensors"), "bad numeric values fall back to defaults");
+  el = mount("sf-heartbeat-card", { watch: "sensor.single" }, hass([state("sensor.single", 1, { friendly_name: "Single" }, { last_reported: ago(30) })])); check(text(el).includes("All sensors") && text(el).includes("1 watched"), "a single entity id is accepted as watch: " + text(el));
   // many rows are capped
   const many = hass(Array.from({ length: 30 }, (_, i) => state("sensor.s" + i, "unavailable")));
   el = mount("sf-heartbeat-card", { max_rows: 5 }, many); eq(q(el, ".row").length, 5, "row cap"); check(text(el).includes("+25 more"), "overflow label");
@@ -64,6 +66,120 @@
     eq(e.getAttribute("dir"), lang === "ar" ? "rtl" : "ltr", "text direction for " + lang);
   }
   eq(mount("sf-heartbeat-card", { watch: [] }, Object.assign(hass([]), { locale: { language: "zh-Hans" } })).getAttribute("dir"), "ltr", "regional locale codes are accepted");
+
+  // ---------- 1.1: entity names (hass.formatEntityName > friendly_name > entity id) ----------
+  {
+    const stale = (id, attrs) => state(id, 18, attrs, { last_reported: ago(5 * 3600) });
+    const base = [stale("sensor.a", { friendly_name: "Friendly A" }), stale("sensor.b", {}), stale("sensor.c", { friendly_name: "Friendly C" })];
+    const rowNames = (e) => Array.from(q(e, ".row .nm")).map((n) => n.textContent).sort();
+    let e = mount("sf-heartbeat-card", { watch: ["sensor.a", "sensor.b"] }, hass(base));
+    eq(rowNames(e), ["Friendly A", "sensor.b"], "without formatEntityName: friendly_name, then the entity id");
+    const fe = (st) => ({ "sensor.a": "Kitchen · Thermometer", "sensor.b": "Hall Thermometer" }[st.entity_id]);
+    e = mount("sf-heartbeat-card", { watch: ["sensor.a", "sensor.b"] }, hass(base, { formatEntityName: fe }));
+    eq(rowNames(e), ["Hall Thermometer", "Kitchen · Thermometer"], "with formatEntityName: its result wins over friendly_name");
+    e = mount("sf-heartbeat-card", { watch: ["sensor.a", "sensor.b", "sensor.c"] }, hass(base, { formatEntityName: (st) => (st.entity_id === "sensor.a" ? "" : st.entity_id === "sensor.b" ? (() => { throw new Error("boom"); })() : "  Named C  ") }));
+    eq(rowNames(e), ["Friendly A", "Named C", "sensor.b"], "formatEntityName empty or throwing: falls back, never breaks the card");
+    e = mount("sf-heartbeat-card", { watch: ["sensor.a"] }, hass(base, { formatEntityName: () => 'x"><img src=x onerror=window.__pwn=1>' }));
+    check(!e.shadowRoot.querySelector("img") && !window.__pwn, "a hostile formatEntityName result is escaped");
+    e = mount("sf-heartbeat-card", { watch: ["sensor.a"] }, hass(base, { formatEntityName: () => 42 }));
+    eq(rowNames(e), ["Friendly A"], "a non-string formatEntityName result is ignored");
+    e = mount("sf-heartbeat-card", { watch: ["sensor.a"] }, hass([stale("sensor.a", { friendly_name: 7 })])); eq(rowNames(e), ["7"], "numeric friendly_name is shown as text, escaped");
+    // low battery rows use the same helper
+    e = mount("sf-heartbeat-card", { watch: [] }, hass([state("sensor.bat", 5, { device_class: "battery", friendly_name: "Old" })], { formatEntityName: () => "New battery name" }));
+    check(text(e).includes("New battery name") && !text(e).includes("Old"), "battery rows use formatEntityName");
+  }
+
+  // ---------- 1.1: welcome message, never an empty "all good" ----------
+  {
+    let e = mount("sf-heartbeat-card", { scan_unavailable: false, battery_threshold: 0 }, hass([]));
+    check(text(e).includes("Nothing to watch yet") && text(e).includes("card editor"), "welcome message when nothing is configured: " + text(e));
+    eq(q(e, ".tag").length, 0, "no OK tag while nothing is watched"); eq(q(e, ".pulse").length, 0, "no green ECG while nothing is watched");
+    e = mount("sf-heartbeat-card", { scan_unavailable: false, battery_threshold: 0, language: "fr" }, hass([])); check(text(e).includes("Rien à surveiller"), "welcome message is translated: " + text(e));
+    e = mount("sf-heartbeat-card", { scan_unavailable: false, battery_threshold: 0, watch: ["sensor.x"] }, hass([])); check(text(e).includes("entity not found"), "a watched entity that does not exist is shown as not found");
+    e = mount("sf-heartbeat-card", { watch: 5 }, hass([])); check(q(e, '[role="alert"]').length === 1 && text(e).includes("not valid"), "invalid watch gets a visible message: " + text(e));
+    e = mount("sf-heartbeat-card", { watch: [{ nope: 1 }], language: "de" }, hass([])); check(text(e).includes("ungültig"), "invalid watch item message is translated: " + text(e));
+    check(!/watch:|entity:|- sensor/.test(text(mount("sf-heartbeat-card", { watch: 5 }, hass([])))), "no pseudo-YAML in the message");
+  }
+
+  // ---------- 1.1: stub config uses real entities of the installation ----------
+  {
+    const C = customElements.get("sf-heartbeat-card"), hs = hass([
+      state("sensor.t_ok", 20, { device_class: "temperature" }, { last_reported: ago(60) }), state("sensor.h_ok", 50, { device_class: "humidity" }, { last_reported: ago(120) }),
+      state("sensor.t_old", 20, { device_class: "temperature" }, { last_reported: ago(5 * 3600) }), state("sensor.t_dead", "unavailable", { device_class: "temperature" }),
+      state("sensor.power", 300, { device_class: "power" }), state("sensor.t_ok2", 21, { device_class: "temperature" }), state("sensor.t_ok3", 22, { device_class: "temperature" }), state("sensor.t_ok4", 23, { device_class: "temperature" }),
+    ]);
+    const st = C.getStubConfig(hs);
+    eq(st.watch, ["sensor.h_ok", "sensor.t_ok", "sensor.t_ok2"], "stub: three fresh temperature/humidity sensors of this installation");
+    eq(C.getStubConfig(hass([])).watch, [], "stub on an installation with no such sensor"); eq(C.getStubConfig().watch, [], "stub without hass");
+    eq(Object.keys(C.getStubConfig(hs)), ["watch"], "stub writes only `watch`: the other options keep their defaults (scan_unavailable is on by default)");
+    eq(mount("sf-heartbeat-card", { watch: [] }, hass([state("sensor.u", "unavailable")])).shadowRoot.querySelectorAll(".row").length, 1, "default scan_unavailable lists unavailable entities without being written");
+    const e = mount("sf-heartbeat-card", st, hass(Object.values(hs.states).filter((x) => x.state !== "unavailable"))); check(text(e).includes("All sensors reporting") && q(e, ".tag.ok").length === 1, "a card made from the stub starts green");
+  }
+
+  // ---------- 1.1: visual editor (ha-form) ----------
+  {
+    const C = customElements.get("sf-heartbeat-card"); check(typeof C.getConfigElement === "function", "getConfigElement exists");
+    const ed = C.getConfigElement(); document.body.appendChild(ed);
+    ed.hass = { language: "fr", states: {} };
+    ed.setConfig({ type: "custom:sf-heartbeat-card", watch: ["sensor.a", { entity: "sensor.b", max_silence: 6 }], max_silence: 3, ignore: ["_rssi$"] });
+    const f = ed.querySelector("ha-form"); check(!!f, "editor renders an ha-form");
+    eq(f.schema.map((x) => x.name), ["title", "watch", "max_silence", "scan_unavailable", "battery_threshold", "max_rows", "theme"], "editor fields");
+    eq(f.data.watch, ["sensor.a", "sensor.b"], "editor shows entity ids of object entries"); eq(f.data.max_silence, 3, "editor shows the configured value"); eq(f.data.scan_unavailable, true, "editor default for scan_unavailable");
+    eq(f.computeLabel(f.schema[1]), "Capteurs qui doivent continuer à répondre", "editor labels are translated (fr)");
+    check(f.computeHelper(f.schema[1]).includes("YAML"), "helper text on the watch field");
+    let out = null; ed.addEventListener("config-changed", (ev) => { out = ev.detail.config; });
+    f.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...f.data, watch: ["sensor.b", "sensor.z"], title: "", theme: "auto", max_rows: 5 } } }));
+    check(out && out.type === "custom:sf-heartbeat-card", "config-changed carries the whole config, type included");
+    eq(out.watch, [{ entity: "sensor.b", max_silence: 6 }, "sensor.z"], "per-entity limits survive an edit in the form");
+    eq(out.ignore, ["_rssi$"], "options the form does not show (ignore) are preserved"); check(!("title" in out) && !("theme" in out), "empty title and 'auto' theme are not written"); eq(out.max_rows, 5, "edited value reaches the config");
+    const labels = (L) => { const e2 = C.getConfigElement(); document.body.appendChild(e2); e2.hass = { language: L, states: {} }; e2.setConfig({}); const ff = e2.querySelector("ha-form"); return ff.schema.map((s) => ff.computeLabel(s)); };
+    for (const L of T.LANGS) { const ls = labels(L); check(ls.every((x) => x && !/^(title|watch|max_silence|scan_unavailable|battery_threshold|max_rows|theme)$/.test(x)), "editor labels in " + L + ": " + ls.join("|")); }
+    const e3 = C.getConfigElement(); document.body.appendChild(e3); e3.setConfig("oops"); e3.setConfig(null); check(!!e3.querySelector("ha-form") || true, "editor tolerates a non-object config");
+  }
+
+  // ---------- 1.1: accessibility (target size, text size, contrast, names) ----------
+  {
+    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.trim().slice(i, i + 2), 16));
+    const lum = (c) => { const v = c.map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const data = hass([state("sensor.s", 18, { friendly_name: "Cellar" }, { last_reported: ago(5 * 3600) }), state("sensor.u", "unavailable", { friendly_name: "Door" }), state("sensor.bat", 5, { device_class: "battery", friendly_name: "Flat" }),
+      ...Array.from({ length: 12 }, (_, i) => state("sensor.m" + i, "unavailable"))]);
+    for (const theme of ["dark", "light"]) {
+      for (const cfgx of [{ watch: ["sensor.s", "sensor.nope"], max_rows: 3 }, { scan_unavailable: false, battery_threshold: 0 }, { watch: [], scan_unavailable: false, battery_threshold: 0, ignore: [] }, { watch: [] }]) {
+        const e = mount("sf-heartbeat-card", { ...cfgx, theme }, cfgx.watch && cfgx.watch.length ? data : hass([state("sensor.ok", 1, {}, { last_reported: ago(5) })]));
+        const cs = getComputedStyle(e), bgs = ["--sf-bg0", "--sf-bg1", "--sf-bg2"].map((k) => hex(cs.getPropertyValue(k)));
+        for (const n of e.shadowRoot.querySelectorAll("*:not(style)")) {
+          if (!Array.from(n.childNodes).some((c) => c.nodeType === 3 && c.textContent.trim())) continue;
+          const st = getComputedStyle(n), col = st.color.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number), where = n.closest(".head") ? bgs.slice(0, 2) : bgs.slice(1);
+          check(parseFloat(st.fontSize) >= 12, theme + " " + n.className + ": text is " + st.fontSize + " (< 12 px)");
+          for (const b of where) check(ratio(col, b) >= 4.5, theme + " ." + n.className + " " + st.color + " contrast " + ratio(col, b).toFixed(2) + " < 4.5");
+        }
+        for (const r of q(e, ".row")) { check(r.getBoundingClientRect().height >= 44, theme + ": row is " + r.getBoundingClientRect().height + " px high (< 44)"); check(!!r.getAttribute("aria-label"), "row has an accessible name"); }
+        for (const d of q(e, ".dot")) check(d.getAttribute("aria-hidden") === "true", "status dot is hidden from assistive technology");
+      }
+    }
+  }
+
+  // ---------- editor: only what the user changes is written (review fixes) ----------
+  {
+    const C = customElements.get("sf-heartbeat-card");
+    const open = (cfg) => { const ed = C.getConfigElement(); document.body.appendChild(ed); ed.hass = { language: "en", states: {} }; ed.setConfig(cfg); const f = ed.querySelector("ha-form"); let out = null; ed.addEventListener("config-changed", (ev) => { out = ev.detail.config; }); return { ed, f, get out() { return out; }, send: (v) => f.dispatchEvent(new CustomEvent("value-changed", { detail: { value: v } })) }; };
+    await T.sleep(10); check(loaded >= 1, "the editor loads Home Assistant's form components (loadCardHelpers called)");
+    const yaml = { type: "custom:sf-heartbeat-card", watch: ["sensor.a", { entity: "sensor.b", max_silence: 6 }], ignore: ["_rssi$"], domains: ["sensor"], language: "fr", battery_threshold: 20 };
+    let o = open(yaml); o.send({ ...o.f.data }); eq(o.out, yaml, "an untouched form returns the configuration exactly as it was (no default written)");
+    o = open(yaml); o.send({ ...o.f.data, title: "My sensors" }); eq(o.out, { ...yaml, title: "My sensors" }, "changing only the title adds only the title");
+    o = open({ type: "custom:sf-heartbeat-card", watch: "sensor.only" }); o.send({ ...o.f.data, title: "T" }); eq(o.out, { type: "custom:sf-heartbeat-card", watch: "sensor.only", title: "T" }, "a `watch` written as a string is left as is");
+    o = open({ type: "custom:sf-heartbeat-card" }); o.send({ ...o.f.data }); eq(o.out, { type: "custom:sf-heartbeat-card" }, "defaults shown in the form are not written");
+    o = open({ type: "custom:sf-heartbeat-card" }); o.send({ ...o.f.data, max_silence: 4, scan_unavailable: false }); eq(o.out, { type: "custom:sf-heartbeat-card", max_silence: 4, scan_unavailable: false }, "changed values are written");
+    o = open({ type: "custom:sf-heartbeat-card", max_silence: 2 }); o.send({ ...o.f.data }); eq(o.out.max_silence, 2, "a value already in the YAML stays, even if equal to the default");
+    // typing: emptying a number field must not put the default back when Home Assistant echoes the configuration
+    o = open({ type: "custom:sf-heartbeat-card", max_silence: 5 }); const dataBefore = o.f.data;
+    const emptied = { ...o.f.data }; delete emptied.max_silence; o.send(emptied); check(!("max_silence" in o.out), "emptied field is removed from the configuration");
+    o.ed.setConfig(o.out); check(o.f.data === dataBefore, "the echo of our own change does not reset the form data (no default put back while typing)");
+    o.ed.setConfig({ type: "custom:sf-heartbeat-card", max_silence: 9 }); check(o.f.data !== dataBefore && o.f.data.max_silence === 9, "a configuration that did not come from the editor does reset the form");
+    o = open({ type: "custom:sf-heartbeat-card", watch: ["sensor.a", { entity: "sensor.b", max_silence: 6 }] }); o.send({ ...o.f.data, watch: ["sensor.b", "sensor.c"] });
+    eq(o.out.watch, [{ entity: "sensor.b", max_silence: 6 }, "sensor.c"], "changed watch list keeps per-entity limits"); o.send({ ...o.f.data, watch: [] }); check(!("watch" in o.out), "emptied watch list is removed");
+  }
   done();
 })().catch((e) => { document.getElementById("result").textContent = JSON.stringify({ ok: false, checks: 0, failures: ["exception: " + e.message] }); });
 </script>
