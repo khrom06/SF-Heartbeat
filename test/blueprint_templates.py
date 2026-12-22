@@ -44,13 +44,29 @@ def load(name):
 
 
 alert, repair = load("silent_sensor_alert.yaml"), load("silent_sensor_repair.yaml")
-silent_tpl, recovered_tpl = alert["triggers"][0]["value_template"], alert["triggers"][1]["value_template"]
-list_tpl = alert["variables"]["silent_list"]
+silent_tpl = alert["triggers"][0]["value_template"]
+
+
+def find(node, key):
+    """The first value stored under `key`, however deep in the actions."""
+    if isinstance(node, dict):
+        if key in node:
+            return node[key]
+        node = list(node.values())
+    for x in node if isinstance(node, list) else []:
+        got = find(x, key)
+        if got is not None:
+            return got
+    return None
+
+
+list_tpl = find(alert["actions"], "silent_list")
 repair_tpl = repair["triggers"][0]["value_template"]
 
 
-def run(tpl, watched, limit):
-    return render("{% set watched = " + json.dumps(watched) + " %}{% set limit_h = " + str(limit) + " %}" + tpl)
+def run(tpl, watched, limit, told=None):
+    names = json.dumps(watched)
+    return render("{% set watched = " + names + " %}{% set told = " + (names if told is None else json.dumps(told)) + " %}{% set event = 'silent' %}{% set limit_h = " + str(limit) + " %}" + tpl)
 
 
 states = {s["entity_id"]: s for s in get("/api/states")}
@@ -70,12 +86,10 @@ expect("reporting entity, generous limit -> not silent", run(silent_tpl, [fresh]
 expect("same entity, tiny limit -> silent (stale)", run(silent_tpl, [fresh], 0.00001), "True")
 expect("missing entity -> silent", run(silent_tpl, ["sensor.sf_heartbeat_does_not_exist"], 100000), "True")
 expect("empty list -> not silent", run(silent_tpl, [], 2), "False")
-expect("recovered template is the inverse of silent (reporting)", run(recovered_tpl, [fresh], 100000), "True")
-expect("recovered template is the inverse of silent (missing)", run(recovered_tpl, ["sensor.sf_heartbeat_does_not_exist"], 100000), "False")
 expect("repair trigger template matches the alert trigger", run(repair_tpl, [fresh], 0.00001), "True")
 watched = [fresh, "sensor.sf_heartbeat_does_not_exist"] + ([unavailable] if unavailable else [])
 reasons = sorted(r["reason"] for r in ast.literal_eval(run(list_tpl, watched, 0.00001)))  # HA renders a Python-literal list
 expect("silent_list reasons", reasons, sorted(["stale", "missing"] + (["unavailable"] if unavailable else [])))
-expect("silent_list is empty when everything reports", run(list_tpl, [fresh], 100000), "[]")
+expect("silent_list is empty when everything reports", run(list_tpl, [fresh], 100000, []), "[]")
 print("FAILED: %d" % failures if failures else "All blueprint template checks passed")
 sys.exit(1 if failures else 0)

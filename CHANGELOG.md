@@ -1,6 +1,31 @@
 # Changelog
 
 ## [Unreleased]
+**What you need to do:** if you use the blueprints, import them again with the two buttons of the README and confirm the replacement (your automations and their settings are kept). Nothing to do for the card.
+
+### Fixed
+- **Card: a sensor with a steady value (21 °C all day) was shown as silent.** The card now asks Home Assistant when it last reported before listing it.
+- **Card: "All sensors reporting" with an empty list.** Nothing was watched. The card now says so; the number shown is the number of watched sensors.
+- **Blueprints: a sensor already silent when Home Assistant starts** was never announced nor repaired. Same thing after switching the automation off and on.
+- **Blueprints: a dead sensor hid the next ones** (a wrong name in the list was enough). Each sensor now gets its own alert and its own repair.
+- **Blueprints: a single entity written without a list** (`watched: sensor.x`) never raised anything.
+- **Repair: a failure during the cooldown was forgotten.** It is now repaired when the cooldown ends.
+- **Repair: a restart of Home Assistant in the middle of a repair** lost the "repair did not help" message.
+- **Repair: a step that failed stopped everything**, including that message.
+- **Repair: no loop and no forgotten sensor around a restart.** Home Assistant does not remember who was already silent before it restarted. When the automation cannot tell a new failure from an old one, it tries again a day later, once.
+- **A sensor that switches between `unavailable` and `unknown`** is now announced and repaired.
+- **Alert: with reminders on, a new silent sensor could wait for hours.** Reminders no longer push it back.
+- **Card: a question to Home Assistant that never got an answer** no longer hides a silent sensor: the card waits 15 seconds.
+- **Alert: "recovered" without any alert before it**, after a short gap or a restart. A sensor that only blinked is no longer named.
+
+### Changed
+- Alert: the automation shows as "running" while a sensor is silent; the reminder is counted from the last message; new variable `new_names`; new setting "Shortest time between two silent messages" (15 minutes), for the day the whole radio fails.
+- Blueprints: Home Assistant 2025.4 or later. Descriptions in plain words.
+
+- README: installation for the Marketplace of 2026.11, uninstall, how to fill the two repair steps. `SECURITY.md`. GitHub Actions pinned and kept up to date by Dependabot.
+
+### Tests
+- `test/ha`: both blueprints in Home Assistant core with a fast-forwarded clock (47 tests), run in GitHub Actions.
 
 ## [1.1.0] - 2026-12-20
 ### Added

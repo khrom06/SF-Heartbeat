@@ -1,7 +1,7 @@
 const HB_I18N = {
-  en: { title: "Sensor heartbeat", ok: "All sensors reporting", silent: "silent", nominal: "{n} watched · all reporting", stale: "no report for {age}", unavailable: "unavailable", missing: "entity not found",
+  en: { title: "Sensor heartbeat", ok: "All watched sensors reporting", silent: "silent", nominal: "{n} watched · all reporting", stale: "no report for {age}", unavailable: "unavailable", missing: "entity not found",
         batt: "Low batteries", more: "+{n} more", watching: "{n} watched" },
-  fr: { title: "Pouls des capteurs", ok: "Tous les capteurs répondent", silent: "muet(s)", nominal: "{n} surveillés · tous répondent", stale: "aucun rapport depuis {age}", unavailable: "indisponible", missing: "entité introuvable",
+  fr: { title: "Pouls des capteurs", ok: "Tous les capteurs surveillés répondent", silent: "muet(s)", nominal: "{n} surveillés · tous répondent", stale: "aucun rapport depuis {age}", unavailable: "indisponible", missing: "entité introuvable",
         batt: "Piles faibles", more: "+{n} autres", watching: "{n} surveillés" },
   de: { title: "Sensor-Herzschlag", ok: "Alle Sensoren melden sich", silent: "stumm", nominal: "{n} überwacht · alle melden sich", stale: "kein Bericht seit {age}", unavailable: "nicht verfügbar", missing: "Entität nicht gefunden",
         batt: "Schwache Batterien", more: "+{n} weitere", watching: "{n} überwacht" },
@@ -19,57 +19,68 @@ const HB_I18N = {
 // Texts added after 1.0.1 (welcome message, configuration error, visual editor). Merged into HB_I18N so there is one table per language;
 // test/render.html checks every language has exactly the English keys and the same {placeholders}.
 const HB_I18N_NEW = {
-  en: { welcome: "Nothing to watch yet", welcome_hint: "Open the card editor and pick the sensors that must keep reporting, or switch on “Also list unavailable entities”.",
+  en: { checking: "Checking the last reports…", ok_scan: "Nothing unavailable", scan_hint: "A sensor frozen on an old value is not detected here. To watch it, add it to “Sensors that must keep reporting” in the card editor.",
+        welcome: "Nothing to watch yet", welcome_hint: "Open the card editor and pick the sensors that must keep reporting, or switch on “Also list unavailable entities”.",
         bad_watch: "The list of sensors to watch is not valid. Open the card editor and pick the sensors again.",
         ed_title: "Title (optional)", ed_watch: "Sensors that must keep reporting", ed_watch_help: "Time limits for a single sensor and the ignore list are set in YAML.",
         ed_max_silence: "Maximum silence (hours)", ed_scan: "Also list unavailable entities", ed_battery: "Low battery threshold (%, 0 = off)", ed_rows: "Maximum rows",
         ed_theme: "Theme", th_auto: "Automatic", th_dark: "Dark", th_light: "Light" },
-  fr: { welcome: "Rien à surveiller pour l’instant", welcome_hint: "Ouvrez l’éditeur de la carte et choisissez les capteurs qui doivent continuer à répondre, ou activez « Lister aussi les entités indisponibles ».",
+  fr: { checking: "Vérification des dernières nouvelles des capteurs…", ok_scan: "Aucun appareil indisponible", scan_hint: "Un capteur bloqué sur une vieille valeur n’est pas détecté ici. Pour le surveiller, ajoutez-le à « Capteurs qui doivent continuer à répondre » dans l’éditeur de la carte.",
+        welcome: "Rien à surveiller pour l’instant", welcome_hint: "Ouvrez l’éditeur de la carte et choisissez les capteurs qui doivent continuer à répondre, ou activez « Lister aussi les entités indisponibles ».",
         bad_watch: "La liste des capteurs à surveiller n’est pas valide. Ouvrez l’éditeur de la carte et choisissez-les à nouveau.",
         ed_title: "Titre (facultatif)", ed_watch: "Capteurs qui doivent continuer à répondre", ed_watch_help: "Les limites par capteur et la liste d’exclusion se règlent en YAML.",
         ed_max_silence: "Silence maximal (heures)", ed_scan: "Lister aussi les entités indisponibles", ed_battery: "Seuil de pile faible (%, 0 = désactivé)", ed_rows: "Nombre maximal de lignes",
         ed_theme: "Thème", th_auto: "Automatique", th_dark: "Sombre", th_light: "Clair" },
-  de: { welcome: "Noch nichts zu überwachen", welcome_hint: "Öffnen Sie den Karten-Editor und wählen Sie die Sensoren, die sich weiter melden müssen, oder aktivieren Sie „Auch nicht verfügbare Entitäten auflisten“.",
+  de: { checking: "Letzte Meldungen werden geprüft…", ok_scan: "Nichts nicht verfügbar", scan_hint: "Ein Sensor, der auf seinem letzten Wert eingefroren ist, wird noch nicht geprüft: Fügen Sie ihn zu „Sensoren, die sich weiter melden müssen“ hinzu.",
+        welcome: "Noch nichts zu überwachen", welcome_hint: "Öffnen Sie den Karten-Editor und wählen Sie die Sensoren, die sich weiter melden müssen, oder aktivieren Sie „Auch nicht verfügbare Entitäten auflisten“.",
         bad_watch: "Die Liste der überwachten Sensoren ist ungültig. Öffnen Sie den Karten-Editor und wählen Sie sie neu aus.",
         ed_title: "Titel (optional)", ed_watch: "Sensoren, die sich weiter melden müssen", ed_watch_help: "Zeitlimits pro Sensor und die Ignorierliste werden in YAML festgelegt.",
         ed_max_silence: "Maximale Stille (Stunden)", ed_scan: "Auch nicht verfügbare Entitäten auflisten", ed_battery: "Schwelle für schwache Batterie (%, 0 = aus)", ed_rows: "Maximale Zeilenzahl",
         ed_theme: "Design", th_auto: "Automatisch", th_dark: "Dunkel", th_light: "Hell" },
-  es: { welcome: "Nada que vigilar todavía", welcome_hint: "Abra el editor de la tarjeta y elija los sensores que deben seguir informando, o active «Listar también las entidades no disponibles».",
+  es: { checking: "Comprobando los últimos informes…", ok_scan: "Nada no disponible", scan_hint: "Un sensor congelado en su último valor aún no se comprueba: añádalo a «Sensores que deben seguir informando».",
+        welcome: "Nada que vigilar todavía", welcome_hint: "Abra el editor de la tarjeta y elija los sensores que deben seguir informando, o active «Listar también las entidades no disponibles».",
         bad_watch: "La lista de sensores a vigilar no es válida. Abra el editor de la tarjeta y elíjalos de nuevo.",
         ed_title: "Título (opcional)", ed_watch: "Sensores que deben seguir informando", ed_watch_help: "Los límites por sensor y la lista de exclusión se definen en YAML.",
         ed_max_silence: "Silencio máximo (horas)", ed_scan: "Listar también las entidades no disponibles", ed_battery: "Umbral de pila baja (%, 0 = desactivado)", ed_rows: "Máximo de filas",
         ed_theme: "Tema", th_auto: "Automático", th_dark: "Oscuro", th_light: "Claro" },
-  nl: { welcome: "Nog niets om te bewaken", welcome_hint: "Open de kaarteditor en kies de sensoren die moeten blijven melden, of schakel “Ook niet-beschikbare entiteiten tonen” in.",
+  nl: { checking: "Laatste meldingen controleren…", ok_scan: "Niets niet-beschikbaar", scan_hint: "Een sensor die op zijn laatste waarde is blijven hangen, wordt nog niet gecontroleerd: voeg hem toe aan “Sensoren die moeten blijven melden”.",
+        welcome: "Nog niets om te bewaken", welcome_hint: "Open de kaarteditor en kies de sensoren die moeten blijven melden, of schakel “Ook niet-beschikbare entiteiten tonen” in.",
         bad_watch: "De lijst met te bewaken sensoren is ongeldig. Open de kaarteditor en kies ze opnieuw.",
         ed_title: "Titel (optioneel)", ed_watch: "Sensoren die moeten blijven melden", ed_watch_help: "Limieten per sensor en de negeerlijst stel je in via YAML.",
         ed_max_silence: "Maximale stilte (uren)", ed_scan: "Ook niet-beschikbare entiteiten tonen", ed_battery: "Drempel lage batterij (%, 0 = uit)", ed_rows: "Maximaal aantal rijen",
         ed_theme: "Thema", th_auto: "Automatisch", th_dark: "Donker", th_light: "Licht" },
-  it: { welcome: "Ancora niente da monitorare", welcome_hint: "Apri l’editor della scheda e scegli i sensori che devono continuare a rispondere, oppure attiva «Elenca anche le entità non disponibili».",
+  it: { checking: "Verifica degli ultimi rapporti…", ok_scan: "Niente di non disponibile", scan_hint: "Un sensore bloccato sull’ultimo valore non è ancora controllato: aggiungilo a «Sensori che devono continuare a rispondere».",
+        welcome: "Ancora niente da monitorare", welcome_hint: "Apri l’editor della scheda e scegli i sensori che devono continuare a rispondere, oppure attiva «Elenca anche le entità non disponibili».",
         bad_watch: "L’elenco dei sensori da monitorare non è valido. Apri l’editor della scheda e sceglili di nuovo.",
         ed_title: "Titolo (facoltativo)", ed_watch: "Sensori che devono continuare a rispondere", ed_watch_help: "I limiti per sensore e l’elenco di esclusione si impostano in YAML.",
         ed_max_silence: "Silenzio massimo (ore)", ed_scan: "Elenca anche le entità non disponibili", ed_battery: "Soglia batteria scarica (%, 0 = disattivata)", ed_rows: "Numero massimo di righe",
         ed_theme: "Tema", th_auto: "Automatico", th_dark: "Scuro", th_light: "Chiaro" },
-  pt: { welcome: "Ainda nada para monitorizar", welcome_hint: "Abra o editor do cartão e escolha os sensores que devem continuar a reportar, ou ative «Listar também as entidades indisponíveis».",
+  pt: { checking: "A verificar os últimos relatórios…", ok_scan: "Nada indisponível", scan_hint: "Um sensor parado no último valor ainda não é verificado: adicione-o a «Sensores que devem continuar a reportar».",
+        welcome: "Ainda nada para monitorizar", welcome_hint: "Abra o editor do cartão e escolha os sensores que devem continuar a reportar, ou ative «Listar também as entidades indisponíveis».",
         bad_watch: "A lista de sensores a monitorizar não é válida. Abra o editor do cartão e escolha-os novamente.",
         ed_title: "Título (opcional)", ed_watch: "Sensores que devem continuar a reportar", ed_watch_help: "Os limites por sensor e a lista de exclusão definem-se em YAML.",
         ed_max_silence: "Silêncio máximo (horas)", ed_scan: "Listar também as entidades indisponíveis", ed_battery: "Limite de pilha fraca (%, 0 = desativado)", ed_rows: "Máximo de linhas",
         ed_theme: "Tema", th_auto: "Automático", th_dark: "Escuro", th_light: "Claro" },
-  pl: { welcome: "Na razie nic do monitorowania", welcome_hint: "Otwórz edytor karty i wybierz czujniki, które muszą się nadal zgłaszać, albo włącz „Pokaż także niedostępne encje”.",
+  pl: { checking: "Sprawdzanie ostatnich raportów…", ok_scan: "Nic nie jest niedostępne", scan_hint: "Czujnik zatrzymany na ostatniej wartości nie jest jeszcze sprawdzany: dodaj go do „Czujniki, które muszą się nadal zgłaszać”.",
+        welcome: "Na razie nic do monitorowania", welcome_hint: "Otwórz edytor karty i wybierz czujniki, które muszą się nadal zgłaszać, albo włącz „Pokaż także niedostępne encje”.",
         bad_watch: "Lista monitorowanych czujników jest nieprawidłowa. Otwórz edytor karty i wybierz je ponownie.",
         ed_title: "Tytuł (opcjonalnie)", ed_watch: "Czujniki, które muszą się nadal zgłaszać", ed_watch_help: "Limity dla poszczególnych czujników i listę wykluczeń ustawia się w YAML.",
         ed_max_silence: "Maksymalna cisza (godziny)", ed_scan: "Pokaż także niedostępne encje", ed_battery: "Próg słabej baterii (%, 0 = wyłączone)", ed_rows: "Maksymalna liczba wierszy",
         ed_theme: "Motyw", th_auto: "Automatyczny", th_dark: "Ciemny", th_light: "Jasny" },
-  ru: { welcome: "Пока нечего отслеживать", welcome_hint: "Откройте редактор карточки и выберите датчики, которые должны продолжать отвечать, или включите «Показывать также недоступные объекты».",
+  ru: { checking: "Проверка последних отчётов…", ok_scan: "Недоступных нет", scan_hint: "Датчик, застывший на последнем значении, пока не проверяется: добавьте его в «Датчики, которые должны продолжать отвечать».",
+        welcome: "Пока нечего отслеживать", welcome_hint: "Откройте редактор карточки и выберите датчики, которые должны продолжать отвечать, или включите «Показывать также недоступные объекты».",
         bad_watch: "Список отслеживаемых датчиков недействителен. Откройте редактор карточки и выберите их заново.",
         ed_title: "Заголовок (необязательно)", ed_watch: "Датчики, которые должны продолжать отвечать", ed_watch_help: "Лимиты для отдельных датчиков и список исключений задаются в YAML.",
         ed_max_silence: "Максимальное молчание (часы)", ed_scan: "Показывать также недоступные объекты", ed_battery: "Порог низкого заряда (%, 0 = выкл.)", ed_rows: "Максимум строк",
         ed_theme: "Тема", th_auto: "Авто", th_dark: "Тёмная", th_light: "Светлая" },
-  zh: { welcome: "暂无可监控的内容", welcome_hint: "请打开卡片编辑器，选择必须持续上报的传感器，或开启“同时列出不可用的实体”。",
+  zh: { checking: "正在检查最近的上报…", ok_scan: "没有不可用的实体", scan_hint: "停留在最后数值的传感器尚未被检查：请将其添加到“必须持续上报的传感器”。",
+        welcome: "暂无可监控的内容", welcome_hint: "请打开卡片编辑器，选择必须持续上报的传感器，或开启“同时列出不可用的实体”。",
         bad_watch: "要监控的传感器列表无效。请打开卡片编辑器重新选择。",
         ed_title: "标题（可选）", ed_watch: "必须持续上报的传感器", ed_watch_help: "单个传感器的时限和忽略列表需在 YAML 中设置。",
         ed_max_silence: "最长静默时间（小时）", ed_scan: "同时列出不可用的实体", ed_battery: "低电量阈值（%，0 = 关闭）", ed_rows: "最大行数",
         ed_theme: "主题", th_auto: "自动", th_dark: "深色", th_light: "浅色" },
-  ar: { welcome: "لا شيء للمراقبة بعد", welcome_hint: "افتح محرر البطاقة واختر المستشعرات التي يجب أن تواصل الإبلاغ، أو فعّل «اعرض أيضًا الكيانات غير المتوفرة».",
+  ar: { checking: "جارٍ التحقق من آخر التقارير…", ok_scan: "لا شيء غير متوفر", scan_hint: "المستشعر المتجمد على آخر قيمة لا يُفحص بعد: أضفه إلى «المستشعرات التي يجب أن تواصل الإبلاغ».",
+        welcome: "لا شيء للمراقبة بعد", welcome_hint: "افتح محرر البطاقة واختر المستشعرات التي يجب أن تواصل الإبلاغ، أو فعّل «اعرض أيضًا الكيانات غير المتوفرة».",
         bad_watch: "قائمة المستشعرات المراقَبة غير صالحة. افتح محرر البطاقة واخترها من جديد.",
         ed_title: "العنوان (اختياري)", ed_watch: "المستشعرات التي يجب أن تواصل الإبلاغ", ed_watch_help: "تُضبط حدود كل مستشعر وقائمة الاستثناء في YAML.",
         ed_max_silence: "أقصى مدة صمت (ساعات)", ed_scan: "اعرض أيضًا الكيانات غير المتوفرة", ed_battery: "حد البطارية الضعيفة (%، 0 = معطّل)", ed_rows: "أقصى عدد للصفوف",
@@ -172,11 +183,23 @@ class SFHeartbeatCard extends SFCard {
   // Nothing configured to look at: no list, "also list unavailable" off, battery check off. Shown as a welcome message, never as an empty "all good".
   _nothing() { const c = this._cfg; return !c.watch.length && !c.scan_unavailable && !(c.battery_threshold > 0); }
   get tick() { return 60000; }          // ages move with time even when no state changes
-  _res() { return hbClassify(this._hass ? this._hass.states : {}, this._cfg, Date.now(), this._hass); }
+  _res() { const h = this._hass; return hbClassify(h ? h.states : {}, this._cfg, Date.now(), h, h && typeof h.callApi === "function" ? (this._seen = this._seen || new Map()) : null); }
+  // Asks the server when the suspects last reported: one at a time, each at most once a minute (see hbClassify), nothing for the others.
+  async _ask(ids) {
+    if (this._asking || !ids.length) return; this._asking = true;
+    let cut = false;   // a connection that is cut can leave a question without any answer: 15 s, then the browser's own date is used, for all of them
+    for (const id of ids) {
+      let t = NaN, timer; if (!cut) try { const s = await Promise.race([this._hass.callApi("GET", "states/" + id), new Promise((_, no) => { timer = setTimeout(() => { cut = true; no(); }, 15000); })]); t = Date.parse((s && s.last_reported) || ""); } catch (e) { /* no answer */ }
+      clearTimeout(timer);
+      const old = this._seen.get(id), n = Date.now();
+      this._seen.set(id, Number.isFinite(t) ? { at: n, t, asked: n, fails: 0 } : { at: old ? old.at : n, t: old ? old.t : NaN, asked: n, fails: (old ? old.fails : 0) + 1 });
+    }
+    this._asking = false; this._sig = this.signature(); this._draw();
+  }
   // Signature: ids + reasons + coarse state of what matters; ages are refreshed by the 60 s timer, so a stream of state changes elsewhere never re-renders.
-  signature() { const r = this._res(); return r.silent.map((s) => s.id + ":" + s.reason + ":" + s.name).join("|") + "#" + r.low.map((l) => l.id + ":" + l.pct).join("|") + this._theme(); }
+  signature() { const r = this._res(); this._ask(r.ask); return r.pending.length + "/" + r.silent.map((s) => s.id + ":" + s.reason + ":" + s.name).join("|") + "#" + r.low.map((l) => l.id + ":" + l.pct).join("|") + this._theme(); }
   title() { return this._cfg.title || sfT(HB_I18N, this._lang(), "title"); }
-  tag() { if (this._cfg._bad_watch || this._nothing()) return null; const r = this._res(), L = this._lang(); return r.silent.length ? { cls: "bad", text: r.silent.length + " " + sfT(HB_I18N, L, "silent") } : { cls: "ok", text: "OK" }; }
+  tag() { if (this._cfg._bad_watch || this._nothing()) return null; const r = this._res(), L = this._lang(); if (!r.silent.length && r.pending.length) return null; return r.silent.length ? { cls: "bad", text: r.silent.length + " " + sfT(HB_I18N, L, "silent") } : { cls: "ok", text: "OK" }; }
   get css() { return `
     .pulse { display:block; width:100%; height:46px; margin:-4px 0 10px; } .pulse path { fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
     .pulse.ok path { stroke:var(--sf-green); filter:drop-shadow(0 0 4px rgb(var(--sf-green-rgb) / .7)); stroke-dasharray:240; animation:beat 2.6s linear infinite; }
@@ -197,8 +220,11 @@ class SFHeartbeatCard extends SFCard {
     if (this._cfg._bad_watch) return `<div class="empty" role="alert">${sfEsc(t("bad_watch"))}</div>`;
     if (this._nothing()) return `<div class="empty"><strong>${sfEsc(t("welcome"))}</strong><br><small>${sfEsc(t("welcome_hint"))}</small></div>`;
     const ECG = "M0 24 H70 L82 24 L90 8 L100 40 L108 24 H150 L160 24 L168 14 L176 34 L184 24 H240";
+    this._ask(r.ask);
     let h = `<svg class="pulse ${r.silent.length ? "bad" : "ok"}" viewBox="0 0 240 48" preserveAspectRatio="none" aria-hidden="true"><path d="${ECG}"/></svg>`;
-    if (!r.silent.length && !r.low.length) return h + `<div class="empty">${sfEsc(t("ok"))}<br><small>${sfEsc(t("nominal", { n: r.total }))}</small></div>`;
+    if (!r.silent.length && r.pending.length) h += `<div class="empty" role="status">${sfEsc(t("checking"))}</div>`;
+    // without a list to watch, silence is not checked at all: saying "all sensors reporting" would be false
+    else if (!r.silent.length && !r.low.length) return h + (r.watched ? `<div class="empty">${sfEsc(t("ok"))}<br><small>${sfEsc(t("nominal", { n: r.watched }))}</small></div>` : `<div class="empty">${sfEsc(t("ok_scan"))}<br><small>${sfEsc(t("scan_hint"))}</small></div>`);
     const row = (cls, id, name, why) => `<div class="row" data-act="info" data-id="${sfEsc(id)}" role="button" tabindex="0" aria-label="${sfEsc(name + ", " + why)}"><span class="dot ${cls}" aria-hidden="true"></span><span class="nm">${sfEsc(name)}</span><span class="why">${sfEsc(why)}</span></div>`;
     for (const s of r.silent.slice(0, max)) h += row(s.reason, s.id, s.name, s.reason === "stale" ? t("stale", { age: sfAge(s.age) }) : s.reason === "missing" ? t("missing") : t("unavailable") + (Number.isFinite(s.age) ? " · " + sfAge(s.age) : ""));
     if (r.silent.length > max) h += `<div class="more">${sfEsc(t("more", { n: r.silent.length - max }))}</div>`;

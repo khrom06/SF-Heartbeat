@@ -2,7 +2,7 @@
 <script src="lib.js"></script><script src="../dist/sf-heartbeat.js"></script>
 <script>
 (async () => {
-  const { check, eq, state, ago, hass, mount, text, q, done } = T, H = window.__sfHeartbeat;
+  const { check, eq, state, ago, hass, mount, text, q, done, sleep } = T, H = window.__sfHeartbeat;
   const cfg = (o) => ({ watch: [], ignore: [], max_silence: 2, scan_unavailable: true, battery_threshold: 20, domains: ["sensor", "binary_sensor", "switch"], ...o });
   const now = Date.now();
   let loaded = 0; window.loadCardHelpers = async () => { loaded++; return { createCardElement: async () => ({ constructor: { getConfigElement: async () => {} } }) }; };   // before any editor exists: sfLoadHaForm runs once
@@ -29,11 +29,35 @@
   r = H.classify(S, cfg({ ignore: ["("] , scan_unavailable: true }), now);
   check(r.silent.length >= 1, "an invalid ignore regex does not break the logic");
   eq(H.classify({}, cfg({}), now).silent.length, 0, "empty states");
+  // -- a value that does not change: the browser only knows when it last CHANGED, the server knows when the sensor last reported
+  { const steady = state("sensor.steady", 21, { friendly_name: "Steady" }, { last_updated: ago(5 * 3600) }), dead = state("sensor.dead", 18, { friendly_name: "Dead" }, { last_updated: ago(6 * 3600) }), asked = [];
+    const api = (fail) => ({ callApi: async (m, path) => { asked.push(path); if (fail) throw { status_code: 404 }; return { last_reported: ago(path.endsWith("steady") ? 120 : 6 * 3600) }; } });
+    const c = { watch: ["sensor.steady", "sensor.dead", "sensor.new"], scan_unavailable: false }, ok1 = state("sensor.new", 1);
+    const e = mount("sf-heartbeat-card", c, hass([steady, dead, ok1], api(false)));
+    check(!text(e).includes("Steady") && !text(e).includes("All watched sensors reporting") && !q(e, ".tag.bad").length, "until the server has answered, neither an alarm nor an all-clear: " + text(e));
+    await sleep(60); check(!text(e).includes("Steady") && text(e).includes("Dead") && q(e, ".tag.bad").length === 1, "a steady value that still reports is not silent, a dead one is: " + text(e));
+    eq(asked.slice().sort(), ["states/sensor.dead", "states/sensor.steady"], "only the suspects are asked, once");
+    for (let i = 0; i < 20; i++) e.hass = { ...e.hass }; await sleep(40); eq(asked.length, 2, "state updates do not ask again"); e.remove();
+    const only = mount("sf-heartbeat-card", { watch: ["sensor.steady"], scan_unavailable: false }, hass([steady], api(false))); await sleep(40); check(text(only).includes("All watched sensors reporting"), "all-clear once verified: " + text(only)); only.remove();
+    const f = mount("sf-heartbeat-card", { watch: ["sensor.dead"] }, hass([dead], api(true))); await sleep(40); check(text(f).includes("Dead"), "when the server cannot be asked, the browser's own date is used"); f.remove(); }
+  // -- a steady sensor known to be alive stays so while the question is asked again, and when the server fails to answer once
+  { const st = { "sensor.steady": state("sensor.steady", 21, {}, { last_updated: ago(9 * 3600) }) }, k = cfg({ watch: ["sensor.steady"], max_silence: 2, scan_unavailable: false }), H1 = 3600000;
+    const seen = (at, t, fails = 0) => new Map([["sensor.steady", { at: now - at, t: now - t, asked: now - at, fails }]]);
+    let c1 = H.classify(st, k, now, null, seen(2.1 * H1, 2.2 * H1)); eq([c1.silent.length, c1.ask.length], [0, 1], "an old good answer: ask again, no alarm meanwhile");
+    c1 = H.classify(st, k, now, null, seen(2.1 * H1, 6 * H1)); eq(c1.silent.length, 1, "it was already silent when the server answered: silent");
+    const e = mount("sf-heartbeat-card", { watch: ["sensor.steady"], scan_unavailable: false }, hass([st["sensor.steady"]], { callApi: async () => { throw new Error("offline"); } }));
+    await sleep(40); e._seen = seen(3 * H1, 3 * H1); await e._ask(["sensor.steady"]); check(e._seen.get("sensor.steady").t > 0 && !q(e, ".tag.bad").length, "a question without an answer does not erase the last good date"); e.remove(); }
+  // -- a question that never gets an answer (connection cut) must not hide a silent sensor for good
+  { const e = mount("sf-heartbeat-card", { watch: ["sensor.hang", "sensor.hang2"], scan_unavailable: false }, hass([state("sensor.hang", 21, {}, { last_updated: ago(9 * 3600) }), state("sensor.hang2", 21, {}, { last_updated: ago(9 * 3600) })], { callApi: () => new Promise(() => {}) }));
+    await sleep(20000); check(e.shadowRoot.querySelector(".tag.bad") && text(e).includes("2 silent"), "no answer after 15 s: the sensors are listed, got " + text(e)); e.remove(); }
+  // -- an empty list does not mean "all sensors reporting": silence is not watched at all
+  { const e = mount("sf-heartbeat-card", { watch: [] }, hass([state("sensor.a", 1), state("sensor.b", 2)])); check(!text(e).includes("All watched sensors reporting") && text(e).includes("Nothing unavailable") && /frozen/.test(text(e)), "no watch list: says what is not checked: " + text(e)); e.remove();
+    const w = mount("sf-heartbeat-card", { watch: ["sensor.a"] }, hass([state("sensor.a", 1), state("sensor.b", 2), state("sensor.c", 3)])); check(text(w).includes("1 watched"), "the number shown is the number of watched sensors, got " + text(w)); w.remove(); }
 
   // --- card ---
   let h = hass([state("sensor.fresh", 20, { friendly_name: "Fresh" }, { last_reported: ago(30) })]);
   let el = mount("sf-heartbeat-card", { watch: ["sensor.fresh"] }, h);
-  check(text(el).includes("All sensors reporting"), "all-clear message");
+  check(text(el).includes("All watched sensors reporting"), "all-clear message");
   check(q(el, ".tag.ok").length === 1, "OK tag");
 
   h = hass([state("sensor.zb", 18.2, { friendly_name: "Baby room <b>thermo</b>" }, { last_reported: ago(5 * 3600) }), state("sensor.low", 7, { device_class: "battery", friendly_name: "Door" })]);
@@ -55,8 +79,8 @@
   el = mount("sf-heartbeat-card", { watch: ["sensor.zb"], theme: "light" }, Object.assign(hass([]), { language: "fr" }));
   eq(el.getAttribute("theme"), "light", "theme attribute"); check(text(el).includes("introuvable"), "French translation: " + text(el));
   let threw = false; try { mount("sf-heartbeat-card", "oops"); } catch (e) { threw = true; } check(threw, "invalid config rejected");
-  el = mount("sf-heartbeat-card", { watch: [], max_silence: -3 }, hass([])); check(text(el).includes("All sensors"), "bad numeric values fall back to defaults");
-  el = mount("sf-heartbeat-card", { watch: "sensor.single" }, hass([state("sensor.single", 1, { friendly_name: "Single" }, { last_reported: ago(30) })])); check(text(el).includes("All sensors") && text(el).includes("1 watched"), "a single entity id is accepted as watch: " + text(el));
+  el = mount("sf-heartbeat-card", { watch: [], max_silence: -3 }, hass([])); check(text(el).includes("Nothing unavailable"), "bad numeric values fall back to defaults");
+  el = mount("sf-heartbeat-card", { watch: "sensor.single" }, hass([state("sensor.single", 1, { friendly_name: "Single" }, { last_reported: ago(30) })])); check(text(el).includes("All watched sensors") && text(el).includes("1 watched"), "a single entity id is accepted as watch: " + text(el));
   // many rows are capped
   const many = hass(Array.from({ length: 30 }, (_, i) => state("sensor.s" + i, "unavailable")));
   el = mount("sf-heartbeat-card", { max_rows: 5 }, many); eq(q(el, ".row").length, 5, "row cap"); check(text(el).includes("+25 more"), "overflow label");
@@ -113,7 +137,7 @@
     eq(C.getStubConfig(hass([])).watch, [], "stub on an installation with no such sensor"); eq(C.getStubConfig().watch, [], "stub without hass");
     eq(Object.keys(C.getStubConfig(hs)), ["watch"], "stub writes only `watch`: the other options keep their defaults (scan_unavailable is on by default)");
     eq(mount("sf-heartbeat-card", { watch: [] }, hass([state("sensor.u", "unavailable")])).shadowRoot.querySelectorAll(".row").length, 1, "default scan_unavailable lists unavailable entities without being written");
-    const e = mount("sf-heartbeat-card", st, hass(Object.values(hs.states).filter((x) => x.state !== "unavailable"))); check(text(e).includes("All sensors reporting") && q(e, ".tag.ok").length === 1, "a card made from the stub starts green");
+    const e = mount("sf-heartbeat-card", st, hass(Object.values(hs.states).filter((x) => x.state !== "unavailable"))); check(text(e).includes("All watched sensors reporting") && q(e, ".tag.ok").length === 1, "a card made from the stub starts green");
   }
 
   // ---------- 1.1: visual editor (ha-form) ----------
