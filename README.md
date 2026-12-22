@@ -67,7 +67,7 @@ resources:
 
 ### Add the card
 
-Edit a dashboard → **Add card** → search for **SF Heartbeat**. The card arrives **already filled with up to three temperature or humidity sensors of your own home** that reported recently, and every option is in the visual editor. Per-sensor limits and the ignore list are the only settings that need [YAML](#the-card) (the editor tells you so).
+Edit a dashboard → **Add card** → search for **SF Heartbeat**. The card arrives **already filled with up to three temperature or humidity sensors of your own home** that reported recently, and every option is in the visual editor. Per-sensor limits, the ignore list and the look need [YAML](#the-card) (the editor tells you so).
 
 ### Blueprints (optional)
 
@@ -78,7 +78,7 @@ Import with these buttons, or copy the files from `blueprints/automation/sf_hear
 
 ## The card
 
-Configure it in the **visual editor** (title, sensors to watch, maximum silence, battery threshold, rows, theme). The YAML below is the same configuration; it is only *required* for the per-sensor limit (`max_silence` inside a `watch` entry) and the `ignore` list.
+Configure it in the **visual editor** (title, sensors to watch, maximum silence, battery threshold, rows, theme). The YAML below is the same configuration; it is only *required* for the per-sensor limit (`max_silence` inside a `watch` entry), the `ignore` list and the look (`look`, `accent`, `motion`).
 
 ```yaml
 type: custom:sf-heartbeat-card
@@ -93,7 +93,12 @@ battery_threshold: 20            # % — list sensors with device_class battery 
 ignore: ["^sensor\\.test_", "_rssi$"]   # regular expressions, matched against the entity id
 max_rows: 8
 theme: auto                      # auto | dark | light
+# look: calm                     # optional: no glow, no corner brackets
+# accent: amber                  # optional: amber, green, pink, red or "#rrggbb"
+# motion: "off"                  # optional: no animation
 ```
+
+To set them once for all the SF cards, add lines such as `sf-look: calm`, `sf-accent: amber` or `sf-motion: "off"` to your own Home Assistant theme file. `look`, `accent` and `motion` are not in the visual editor.
 
 * **Silent** = unavailable / unknown / not found, or (for `watch`) no report for longer than `max_silence`. Staleness is only checked for the entities in `watch`: a sensor that is not listed there is only reported when it is `unavailable`.
 * **Names**: the card shows the name Home Assistant gives each entity. On Home Assistant 2026.4 and later it asks the frontend (`hass.formatEntityName`), so on 2026.11 you see "device + entity" like everywhere else; on older versions it reads the `friendly_name` attribute, and falls back to the entity id.

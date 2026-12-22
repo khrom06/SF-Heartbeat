@@ -204,6 +204,21 @@
     o = open({ type: "custom:sf-heartbeat-card", watch: ["sensor.a", { entity: "sensor.b", max_silence: 6 }] }); o.send({ ...o.f.data, watch: ["sensor.b", "sensor.c"] });
     eq(o.out.watch, [{ entity: "sensor.b", max_silence: 6 }, "sensor.c"], "changed watch list keeps per-entity limits"); o.send({ ...o.f.data, watch: [] }); check(!("watch" in o.out), "emptied watch list is removed");
   }
+  // ---------- look, motion, units, long names, keyboard ----------
+  {
+    const st = [state("sensor.dead", 18, { friendly_name: "Living room thermometer behind the bookshelf" }, { last_reported: ago(3 * 86400) }), state("sensor.dead2", 18, { friendly_name: "Other" }, { last_reported: ago(2 * 86400) })], cfgL = { watch: ["sensor.dead", "sensor.dead2"], scan_unavailable: false };
+    { const a = mount("sf-heartbeat-card", { ...cfgL, language: "ar" }, hass(st)); check(!/\u2066/.test(q(a, ".why")[0].textContent) && /\u2068/.test(q(a, ".why")[0].textContent), "Arabic: a duration follows its own direction"); a.remove(); }
+    let e = mount("sf-heartbeat-card", { ...cfgL, language: "fr" }, hass(st)); { const w = q(e, ".why")[0].textContent; check(/3 j/.test(w), "days are written in the user's language: " + w); }; e.remove();
+    e = mount("sf-heartbeat-card", { ...cfgL, look: "calm", accent: "pink", motion: "off" }, hass(st)); eq(["look", "accent", "motion"].map((k) => e.getAttribute(k)), ["calm", "pink", "off"], "look, accent and motion of the card"); e.remove();
+    e = mount("sf-heartbeat-card", { watch: ["sensor.ok"], motion: "off" }, hass([state("sensor.ok", 1)])); check([...e.shadowRoot.querySelectorAll("*")].every((n) => getComputedStyle(n).animationName === "none"), "motion: off stops the heartbeat line"); eq(getComputedStyle(e.shadowRoot.querySelector(".pulse path")).strokeDasharray, "none", "motion: off shows the whole line"); e.remove();
+    e = mount("sf-heartbeat-card", { watch: ["sensor.ok"], look: "calm" }, hass([state("sensor.ok", 1)])); eq(getComputedStyle(e.shadowRoot.querySelector(".pulse path")).filter, "none", "look: calm has no glow on the line"); e.remove();
+    document.body.style.setProperty("--sf-look", "calm"); e = mount("sf-heartbeat-card", cfgL, hass(st)); eq(e.getAttribute("look"), "calm", "the variable of the Home Assistant theme"); e.remove(); document.body.style.removeProperty("--sf-look");
+    e = mount("sf-heartbeat-card", cfgL, hass(st)); e.style.cssText = "display:block;width:300px"; const css = document.createElement("style"); css.textContent = ".row { font-size:22px } .why { font-size:20px !important }"; e.shadowRoot.appendChild(css);
+    const nm = e.shadowRoot.querySelector(".nm"); check(nm.scrollWidth <= nm.clientWidth + 1 && nm.clientWidth > 120, "large text on a phone: the name of the sensor is readable, " + nm.clientWidth + " px for " + nm.scrollWidth); check(e.shadowRoot.querySelector(".hud").scrollWidth <= e.clientWidth + 1, "nothing sticks out"); e.remove();
+    e = mount("sf-heartbeat-card", cfgL, hass(st)); q(e, ".row")[1].focus(); const id = e.shadowRoot.activeElement.dataset.id; e.hass = hass([...st, state("sensor.b", 3, { device_class: "battery", friendly_name: "B" })]); await sleep(20);
+    check(text(e).includes("Low batteries") && e.shadowRoot.activeElement && e.shadowRoot.activeElement.dataset.id === id, "the keyboard focus stays on the same sensor after an update"); e.remove();
+    check(!!customElements.get("sf-heartbeat-card").prototype.getGridOptions, "sections view: sized by its content");
+  }
   done();
 })().catch((e) => { document.getElementById("result").textContent = JSON.stringify({ ok: false, checks: 0, failures: ["exception: " + e.message] }); });
 </script>
