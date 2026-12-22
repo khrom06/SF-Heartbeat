@@ -210,7 +210,7 @@ class SFHeartbeatCard extends SFCard {
     .dot { width:8px; height:8px; border-radius:50%; flex:none; background:var(--sf-red); box-shadow:0 0 6px var(--sf-red); }
     .dot.unavailable { background:var(--sf-amber); box-shadow:0 0 6px var(--sf-amber); } .dot.batt { background:var(--sf-amber); box-shadow:0 0 6px var(--sf-amber); }
     .nm { flex:1 1 9em; min-width:0; overflow-wrap:anywhere; color:var(--sf-strong); }   /* a long name goes to the next line: a sensor that cannot be named is of no use */
-    .why { color:var(--sf-dim); font-size:12px; text-align:end; flex:0 1 auto; overflow-wrap:anywhere; }
+    .why { color:var(--sf-dim); font-size:12px; text-align:end; flex:0 1 auto; margin-inline-start:18px; overflow-wrap:anywhere; }
     .sub { margin:12px 0 4px; font-family:Orbitron, ui-sans-serif, sans-serif; font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--sf-amber); }
     .more { padding:6px 4px; color:var(--sf-dim); font-size:12px; }
     .empty small { font-size:12px; line-height:1.5; letter-spacing:normal; } .empty strong { color:var(--sf-strong); }

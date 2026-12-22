@@ -19,7 +19,7 @@
 - **Alert: "recovered" without any alert before it**, after a short gap or a restart. A sensor that only blinked is no longer named.
 
 ### Added
-- Card: `look: calm`, `accent` and `motion: "off"` (no animation), as in SF Cards. Your Home Assistant theme can set them for all the SF cards at once.
+- Card: `look: calm`, `accent` and `motion: "off"` (no animation), as in SF Cards. Your Home Assistant theme file can set them for all the SF cards at once (see the README).
 
 ### Changed
 - Card: long sensor names go to the next line instead of being cut, and ages use the units of your language.
