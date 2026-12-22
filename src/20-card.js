@@ -203,6 +203,7 @@ class SFHeartbeatCard extends SFCard {
   get css() { return `
     .pulse { display:block; width:100%; height:46px; margin:-4px 0 10px; } .pulse path { fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
     .pulse.ok path { stroke:var(--sf-green); filter:drop-shadow(0 0 4px rgb(var(--sf-green-rgb) / .7)); stroke-dasharray:240; animation:beat 2.6s linear infinite; }
+    :host([motion="off"]) .pulse path { stroke-dasharray:none; } @media (prefers-reduced-motion: reduce) { .pulse.ok path { stroke-dasharray:none; } } :host([look="calm"]) .pulse path { filter:none; }
     .pulse.bad path { stroke:var(--sf-red); filter:drop-shadow(0 0 4px rgb(var(--sf-red-rgb) / .7)); }
     @keyframes beat { from { stroke-dashoffset:240; } to { stroke-dashoffset:-240; } }
     .row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:7px 4px; border-top:1px solid rgb(var(--sf-cyan-rgb) / .12); }
