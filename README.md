@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.png" alt="SF Heartbeat logo" width="128"></p>
+
 # SF Heartbeat
 
 **Find the sensors that went quiet — before they cost you something.**

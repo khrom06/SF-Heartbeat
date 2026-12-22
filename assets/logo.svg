@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" x="0" y="0" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="SF Heartbeat logo"><defs><linearGradient id="gSFHeartbeat" gradientUnits="userSpaceOnUse" x1="120" y1="110" x2="392" y2="402"><stop offset="0" stop-color="#ff9db0"/><stop offset="1" stop-color="#ff2d5e"/></linearGradient>
+<linearGradient id="bSFHeartbeat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14284d"/><stop offset=".55" stop-color="#091429"/><stop offset="1" stop-color="#050a16"/></linearGradient>
+<radialGradient id="hSFHeartbeat" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff2d5e" stop-opacity=".34"/><stop offset="1" stop-color="#ff2d5e" stop-opacity="0"/></radialGradient></defs>
+<rect x="8" y="8" width="496" height="496" rx="124" fill="url(#bSFHeartbeat)"/><circle cx="256" cy="256" r="236" fill="url(#hSFHeartbeat)"/>
+<rect x="12" y="12" width="488" height="488" rx="120" fill="none" stroke="#ff9db0" stroke-opacity=".28" stroke-width="6"/>
+
+ <path d="M256 392 C176 334 112 280 112 208 C112 156 150 122 194 122 C222 122 244 136 256 158 C268 136 290 122 318 122 C362 122 400 156 400 208 C400 280 336 334 256 392 Z" fill="url(#gSFHeartbeat)"/>
+ <path d="M160 250 H196 L224 196 L266 304 L294 250 H346" fill="none" stroke="#071022" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+ <circle cx="350" cy="250" r="21" fill="#071022"/></svg>
