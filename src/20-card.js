@@ -1,7 +1,7 @@
 const HB_I18N = {
-  en: { title: "Sensor heartbeat", ok: "All sensors reporting", silent: "silent", nominal: "{n} watched · all reporting", stale: "no report for {age}", unavailable: "unavailable", missing: "entity not found",
+  en: { title: "Sensor heartbeat", ok: "All watched sensors reporting", silent: "silent", nominal: "{n} watched · all reporting", stale: "no report for {age}", unavailable: "unavailable", missing: "entity not found",
         batt: "Low batteries", more: "+{n} more", watching: "{n} watched" },
-  fr: { title: "Pouls des capteurs", ok: "Tous les capteurs répondent", silent: "muet(s)", nominal: "{n} surveillés · tous répondent", stale: "aucun rapport depuis {age}", unavailable: "indisponible", missing: "entité introuvable",
+  fr: { title: "Pouls des capteurs", ok: "Tous les capteurs surveillés répondent", silent: "muet(s)", nominal: "{n} surveillés · tous répondent", stale: "aucun rapport depuis {age}", unavailable: "indisponible", missing: "entité introuvable",
         batt: "Piles faibles", more: "+{n} autres", watching: "{n} surveillés" },
   de: { title: "Sensor-Herzschlag", ok: "Alle Sensoren melden sich", silent: "stumm", nominal: "{n} überwacht · alle melden sich", stale: "kein Bericht seit {age}", unavailable: "nicht verfügbar", missing: "Entität nicht gefunden",
         batt: "Schwache Batterien", more: "+{n} weitere", watching: "{n} überwacht" },
@@ -19,13 +19,13 @@ const HB_I18N = {
 // Texts added after 1.0.1 (welcome message, configuration error, visual editor). Merged into HB_I18N so there is one table per language;
 // test/render.html checks every language has exactly the English keys and the same {placeholders}.
 const HB_I18N_NEW = {
-  en: { checking: "Checking the last reports…", ok_scan: "Nothing unavailable", scan_hint: "A sensor frozen on its last value is not checked yet: add it to “Sensors that must keep reporting”.",
+  en: { checking: "Checking the last reports…", ok_scan: "Nothing unavailable", scan_hint: "A sensor frozen on an old value is not detected here. To watch it, add it to “Sensors that must keep reporting” in the card editor.",
         welcome: "Nothing to watch yet", welcome_hint: "Open the card editor and pick the sensors that must keep reporting, or switch on “Also list unavailable entities”.",
         bad_watch: "The list of sensors to watch is not valid. Open the card editor and pick the sensors again.",
         ed_title: "Title (optional)", ed_watch: "Sensors that must keep reporting", ed_watch_help: "Time limits for a single sensor and the ignore list are set in YAML.",
         ed_max_silence: "Maximum silence (hours)", ed_scan: "Also list unavailable entities", ed_battery: "Low battery threshold (%, 0 = off)", ed_rows: "Maximum rows",
         ed_theme: "Theme", th_auto: "Automatic", th_dark: "Dark", th_light: "Light" },
-  fr: { checking: "Vérification des derniers rapports…", ok_scan: "Rien d’indisponible", scan_hint: "Un capteur figé sur sa dernière valeur n’est pas encore vérifié : ajoutez-le à « Capteurs qui doivent continuer à répondre ».",
+  fr: { checking: "Vérification des dernières nouvelles des capteurs…", ok_scan: "Aucun appareil indisponible", scan_hint: "Un capteur bloqué sur une vieille valeur n’est pas détecté ici. Pour le surveiller, ajoutez-le à « Capteurs qui doivent continuer à répondre » dans l’éditeur de la carte.",
         welcome: "Rien à surveiller pour l’instant", welcome_hint: "Ouvrez l’éditeur de la carte et choisissez les capteurs qui doivent continuer à répondre, ou activez « Lister aussi les entités indisponibles ».",
         bad_watch: "La liste des capteurs à surveiller n’est pas valide. Ouvrez l’éditeur de la carte et choisissez-les à nouveau.",
         ed_title: "Titre (facultatif)", ed_watch: "Capteurs qui doivent continuer à répondre", ed_watch_help: "Les limites par capteur et la liste d’exclusion se règlent en YAML.",
@@ -189,7 +189,8 @@ class SFHeartbeatCard extends SFCard {
     if (this._asking || !ids.length) return; this._asking = true;
     for (const id of ids) {
       let t = NaN; try { const s = await this._hass.callApi("GET", "states/" + id); t = Date.parse((s && s.last_reported) || ""); } catch (e) { /* no answer: the browser's own date is used */ }
-      this._seen.set(id, { at: Date.now(), t });
+      const old = this._seen.get(id), n = Date.now();
+      this._seen.set(id, Number.isFinite(t) ? { at: n, t, asked: n, fails: 0 } : { at: old ? old.at : n, t: old ? old.t : NaN, asked: n, fails: (old ? old.fails : 0) + 1 });
     }
     this._asking = false; this._sig = this.signature(); this._draw();
   }

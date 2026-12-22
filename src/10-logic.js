@@ -18,8 +18,8 @@ function hbCompile(list) {
 
 // cfg: { watch: [id | {entity, max_silence}], max_silence (hours), scan_unavailable, ignore: [regex], battery_threshold, domains }
 // `hass` (optional) only serves to read display names through sfName (hass.formatEntityName when available).
-// `seen` (optional): id -> { at, t } = asked at, last reported at (ms, NaN when the server could not say). With it, a sensor that looks stale and
-// has no answer yet goes to `pending`; `ask` lists the ones to ask (again).
+// `seen` (optional): id -> { at, t, asked, fails } = answered at, last reported at (ms, NaN when the server never said), last asked at, questions
+// without an answer since. With it, a sensor that looks stale and has no answer yet goes to `pending`; `ask` lists the ones to ask (again).
 function hbClassify(states, cfg, now = Date.now(), hass = null, seen = null) {
   const ignore = hbCompile(cfg.ignore), silent = [], low = [], pending = [], ask = [];
   const limitDefault = cfg.max_silence * 3600;
@@ -35,7 +35,8 @@ function hbClassify(states, cfg, now = Date.now(), hass = null, seen = null) {
     if (seen && age > lim && st.state !== "unavailable" && st.state !== "unknown") {
       const s = seen.get(id); if (s && s.t > 0) age = Math.min(age, Math.max(0, (now - s.t) / 1000));
       if (!s) { pending.push(id); ask.push(id); continue; }
-      if (age > lim && now - s.at > Math.min(600, Math.max(60, lim / 4)) * 1000) ask.push(id);
+      if (age > lim && now - s.asked > (s.fails ? 60 : Math.min(600, Math.max(60, lim / 4))) * 1000) ask.push(id);
+      if (age > lim && s.t > 0 && (s.at - s.t) / 1000 <= lim && s.fails < 3) continue;   // alive at the last answer, which is getting old: no alarm before the next one
     }
     if (st.state === "unavailable" || st.state === "unknown") silent.push({ id, name: sfName(st, id, hass), reason: "unavailable", age });
     else if (age > lim) silent.push({ id, name: sfName(st, id, hass), reason: "stale", age });

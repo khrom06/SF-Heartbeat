@@ -64,8 +64,9 @@ list_tpl = find(alert["actions"], "silent_list")
 repair_tpl = repair["triggers"][0]["value_template"]
 
 
-def run(tpl, watched, limit):
-    return render("{% set watched = " + json.dumps(watched) + " %}{% set limit_h = " + str(limit) + " %}" + tpl)
+def run(tpl, watched, limit, told=None):
+    names = json.dumps(watched)
+    return render("{% set watched = " + names + " %}{% set told = " + (names if told is None else json.dumps(told)) + " %}{% set event = 'silent' %}{% set limit_h = " + str(limit) + " %}" + tpl)
 
 
 states = {s["entity_id"]: s for s in get("/api/states")}
@@ -89,6 +90,6 @@ expect("repair trigger template matches the alert trigger", run(repair_tpl, [fre
 watched = [fresh, "sensor.sf_heartbeat_does_not_exist"] + ([unavailable] if unavailable else [])
 reasons = sorted(r["reason"] for r in ast.literal_eval(run(list_tpl, watched, 0.00001)))  # HA renders a Python-literal list
 expect("silent_list reasons", reasons, sorted(["stale", "missing"] + (["unavailable"] if unavailable else [])))
-expect("silent_list is empty when everything reports", run(list_tpl, [fresh], 100000), "[]")
+expect("silent_list is empty when everything reports", run(list_tpl, [fresh], 100000, []), "[]")
 print("FAILED: %d" % failures if failures else "All blueprint template checks passed")
 sys.exit(1 if failures else 0)
