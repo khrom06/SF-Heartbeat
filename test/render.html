@@ -47,6 +47,9 @@
     c1 = H.classify(st, k, now, null, seen(2.1 * H1, 6 * H1)); eq(c1.silent.length, 1, "it was already silent when the server answered: silent");
     const e = mount("sf-heartbeat-card", { watch: ["sensor.steady"], scan_unavailable: false }, hass([st["sensor.steady"]], { callApi: async () => { throw new Error("offline"); } }));
     await sleep(40); e._seen = seen(3 * H1, 3 * H1); await e._ask(["sensor.steady"]); check(e._seen.get("sensor.steady").t > 0 && !q(e, ".tag.bad").length, "a question without an answer does not erase the last good date"); e.remove(); }
+  // -- a question that never gets an answer (connection cut) must not hide a silent sensor for good
+  { const e = mount("sf-heartbeat-card", { watch: ["sensor.hang", "sensor.hang2"], scan_unavailable: false }, hass([state("sensor.hang", 21, {}, { last_updated: ago(9 * 3600) }), state("sensor.hang2", 21, {}, { last_updated: ago(9 * 3600) })], { callApi: () => new Promise(() => {}) }));
+    await sleep(20000); check(e.shadowRoot.querySelector(".tag.bad") && text(e).includes("2 silent"), "no answer after 15 s: the sensors are listed, got " + text(e)); e.remove(); }
   // -- an empty list does not mean "all sensors reporting": silence is not watched at all
   { const e = mount("sf-heartbeat-card", { watch: [] }, hass([state("sensor.a", 1), state("sensor.b", 2)])); check(!text(e).includes("All watched sensors reporting") && text(e).includes("Nothing unavailable") && /frozen/.test(text(e)), "no watch list: says what is not checked: " + text(e)); e.remove();
     const w = mount("sf-heartbeat-card", { watch: ["sensor.a"] }, hass([state("sensor.a", 1), state("sensor.b", 2), state("sensor.c", 3)])); check(text(w).includes("1 watched"), "the number shown is the number of watched sensors, got " + text(w)); w.remove(); }

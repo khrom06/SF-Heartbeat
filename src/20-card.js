@@ -187,8 +187,10 @@ class SFHeartbeatCard extends SFCard {
   // Asks the server when the suspects last reported: one at a time, each at most once a minute (see hbClassify), nothing for the others.
   async _ask(ids) {
     if (this._asking || !ids.length) return; this._asking = true;
+    let cut = false;   // a connection that is cut can leave a question without any answer: 15 s, then the browser's own date is used, for all of them
     for (const id of ids) {
-      let t = NaN; try { const s = await this._hass.callApi("GET", "states/" + id); t = Date.parse((s && s.last_reported) || ""); } catch (e) { /* no answer: the browser's own date is used */ }
+      let t = NaN, timer; if (!cut) try { const s = await Promise.race([this._hass.callApi("GET", "states/" + id), new Promise((_, no) => { timer = setTimeout(() => { cut = true; no(); }, 15000); })]); t = Date.parse((s && s.last_reported) || ""); } catch (e) { /* no answer */ }
+      clearTimeout(timer);
       const old = this._seen.get(id), n = Date.now();
       this._seen.set(id, Number.isFinite(t) ? { at: n, t, asked: n, fails: 0 } : { at: old ? old.at : n, t: old ? old.t : NaN, asked: n, fails: (old ? old.fails : 0) + 1 });
     }

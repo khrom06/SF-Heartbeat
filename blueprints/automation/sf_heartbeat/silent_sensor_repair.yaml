@@ -4,8 +4,10 @@ blueprint:
     When sensors stay silent, tries to bring them back, the gentlest action first: step 1 (e.g. restart the Zigbee radio), wait, step 2
     (e.g. restart Zigbee2MQTT) only if they are still silent, wait, then tell you that the repair did not help.
 
-    It cannot loop: one repair at a time, one repair each time a sensor goes silent, and never sooner than the cooldown (default 3 h) after the
-    previous one, even if a step restarts Home Assistant. A sensor that fails during the cooldown is repaired when it ends, if it is still silent.
+    It cannot loop: one repair at a time, never sooner than the cooldown (default 3 h) after the previous one, even if a step restarts Home Assistant.
+    A sensor that a repair did not bring back is not repaired again until it has worked. A sensor that fails during the cooldown is repaired when it
+    ends, if it is still silent. If it fails within about half an hour of a repair, or around a restart, the next try comes a day later: it may be the
+    same failure.
     A sensor that no repair brings back does not prevent the repair of the others. A step that fails does not stop the next ones.
 
     "Run" in the menu of the automation starts a repair at once if a sensor is silent, and starts the cooldown even if none is.
@@ -129,13 +131,15 @@ variables:
   cut: "{{ last_repair >= up - (2 * wait_minutes + 15) * 60 and last_repair < up }}"      # that start cut a repair, or followed it closely
   silent: >-
     {% set ns = namespace(l=[]) %}{% for e in ids %}{% set s = states[e] %}{% set t = up if s is none else s.last_changed.timestamp() if s.state in ['unavailable', 'unknown'] else s.last_reported.timestamp() + limit_h * 3600 %}{% if t <= now().timestamp() %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l }}
-  # Silent since before the last repair: that repair did not bring them back, another one would not either. After a start that followed a repair,
-  # Home Assistant no longer knows since when: the sensors that never answered since that start count as well.
+  # The sensors that must wait. `seen` = the last time the sensor is known to have answered.
+  # - Silent since before the last repair: that repair did not bring them back, another one would not either.
+  # - Last seen just after the last repair, or just after a start that came with it: nobody can tell a new failure from a dead sensor that the repair
+  #   itself moved (added again, unknown then unavailable, old value published again). One more repair, but only a day after the last one.
   tried: >-
-    {% set ns = namespace(l=[]) %}{% for e in silent %}{% set s = states[e] %}{% set t = up if s is none else s.last_changed.timestamp() if s.state in ['unavailable', 'unknown'] else s.last_reported.timestamp() + limit_h * 3600 %}{% set seen = t if s is none or s.state in ['unavailable', 'unknown'] else t - limit_h * 3600 %}{% if t <= last_repair or (last_repair >= up - (2 * wait_minutes + 15) * 60 and seen <= up + grace * 60) %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ [] if by_hand else ns.l }}
+    {% set ns = namespace(l=[]) %}{% for e in silent %}{% set s = states[e] %}{% set t = up if s is none else s.last_changed.timestamp() if s.state in ['unavailable', 'unknown'] else s.last_reported.timestamp() + limit_h * 3600 %}{% set seen = t if s is none or s.state in ['unavailable', 'unknown'] else t - limit_h * 3600 %}{% set doubt = last_repair - 5 <= seen <= last_repair + (2 * wait_minutes + 15) * 60 or (up - 600 <= seen <= last_repair and last_repair - up < 900 + grace * 60) %}{% if (doubt and now().timestamp() < last_repair + 86400) or (not doubt and t <= last_repair) %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ [] if by_hand else ns.l }}
   target: >-
-    {% set ns = namespace(l=[]) %}{% for e in ids %}{% set s = states[e] %}{% set t = up if s is none else s.last_changed.timestamp() if s.state in ['unavailable', 'unknown'] else s.last_reported.timestamp() + limit_h * 3600 %}{% if (by_hand and t <= now().timestamp()) or (t + grace * 60 <= now().timestamp() and e not in tried) %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l }}
-  resume: "{{ not by_hand and trigger.id == 'start' and cut }}"
+    {% set ns = namespace(l=[]) %}{% for e in ids %}{% set s = states[e] %}{% set t = up if s is none else s.last_changed.timestamp() if s.state in ['unavailable', 'unknown'] else s.last_reported.timestamp() + limit_h * 3600 %}{% if (by_hand and t <= now().timestamp()) or (t + grace * 60 <= now().timestamp() and e not in tried) %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l if ns.l | count > 0 or by_hand or trigger.id != 'silent' else silent | reject('in', tried) | list }}
+  resume: "{{ not by_hand and trigger.id == 'start' and cut and now().timestamp() - up < 900 }}"
 
 conditions:
   - alias: A sensor needs a repair and the cooldown is over, or a restart has just cut a repair

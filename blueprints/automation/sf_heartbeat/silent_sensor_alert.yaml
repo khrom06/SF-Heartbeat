@@ -7,7 +7,8 @@ blueprint:
     It is normal to see this automation as "running", even for days: it is waiting for the sensors to come back. Do not stop it. If a sensor is gone
     for good, remove it from the list. Do not add the "Stop" building block to your actions: it would end the watch.
 
-    One message per sensor. You may get it again after Home Assistant restarts, or after you save an automation.
+    One message per sensor. When Home Assistant restarts, or when you save this automation, it forgets what it told you: you may get the message
+    again, and no "recovered" message comes if the sensors are already back.
 
     Variables available inside your actions: `event` (silent | recovered | reminder), `silent_count`, `silent_names` (comma separated),
     `silent_list` (list of {entity, name, reason, minutes}; reason is stale | unavailable | missing), `new_names` (only the sensors that
@@ -129,7 +130,7 @@ conditions:
   - alias: A sensor has been silent for the grace period
     condition: template
     value_template: >-
-      {% set ns = namespace(l=[]) %}{% for e in ids %}{% set s = states[e] %}{% set t = up if s is none else s.last_changed.timestamp() if s.state in ['unavailable', 'unknown'] else s.last_reported.timestamp() + limit_h * 3600 %}{% if t + grace * 60 <= now().timestamp() %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count > 0 }}
+      {% set ns = namespace(l=[]) %}{% for e in ids %}{% set s = states[e] %}{% set t = up if s is none else s.last_changed.timestamp() if s.state in ['unavailable', 'unknown'] else s.last_reported.timestamp() + limit_h * 3600 %}{% if t + grace * 60 <= now().timestamp() %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count > 0 or (trigger is defined and trigger.id | default('') == 'silent') }}
 
 actions:
   # One turn of the inner loop = one thing that changed. Home Assistant stops a loop after 10000 turns, hence the two loops.
@@ -155,7 +156,7 @@ actions:
               - variables:
                   told: "{{ told | select('in', silent) | list }}"
                   pending: >-
-                    {% set ns = namespace(l=[]) %}{% for e in ids %}{% set s = states[e] %}{% set t = up if s is none else s.last_changed.timestamp() if s.state in ['unavailable', 'unknown'] else s.last_reported.timestamp() + limit_h * 3600 %}{% if t + grace * 60 <= now().timestamp() and e not in told %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l if now().timestamp() >= quiet_until else [] }}
+                    {% set ns = namespace(l=[]) %}{% for e in ids %}{% set s = states[e] %}{% set t = up if s is none else s.last_changed.timestamp() if s.state in ['unavailable', 'unknown'] else s.last_reported.timestamp() + limit_h * 3600 %}{% if t + grace * 60 <= now().timestamp() and e not in told %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ (ns.l or (silent if first and trigger is defined and trigger.id | default('') == 'silent' else [])) if now().timestamp() >= quiet_until else [] }}
               - alias: Everything is back?
                 if: "{{ silent | count == 0 }}"
                 then:
@@ -186,7 +187,7 @@ actions:
                   - variables:
                       told: "{{ told + pending }}"
                       alerted: true
-                      quiet_until: "{{ now().timestamp() + group * 60 }}"
+                      quiet_until: "{{ now().timestamp() + group * 60 if event == 'silent' else quiet_until }}"
                       remind_at: "{{ now().timestamp() + reminder_hours * 3600 }}"
                   # `s.name` is the template state.name. In Home Assistant core it is the `friendly_name` attribute of the state when there is one, else the
                   # object id (State.name in homeassistant/core.py). So it follows whatever name Home Assistant writes into `friendly_name`, and it depends on that

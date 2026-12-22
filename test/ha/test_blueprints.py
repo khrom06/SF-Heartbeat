@@ -55,6 +55,7 @@ async def run(hass, freezer, minutes, alive=(), step=30):
 async def automation(hass, path, **inputs):
     assert await async_setup_component(hass, "automation", {"automation": {"id": "x", "alias": "x", "use_blueprint": {"path": path, "input": inputs}}})
     await settle()
+    assert hass.states.get("automation.x").state == "on", "Home Assistant refuses the blueprint"
     hass.bus.async_fire("automation_reloaded")  # what Home Assistant sends after an automation is saved
     await settle()
 
@@ -210,9 +211,18 @@ async def test_silent_when_home_assistant_starts(ha, freezer):
 
 
 # ---------------------------------------------------------------- repair
+async def until_repair(hass, freezer, count, before, alive=()):
+    for _ in range(120):
+        if count()[0] > before:
+            return
+        await run(hass, freezer, 0.5, alive)
+    raise AssertionError("no repair within an hour")
+
+
 async def test_repair_escalates_once(ha, freezer):
     ha.states.async_set(A, "20")
     count = await repair(ha, [A])
+    await run(ha, freezer, 30, [A])
     ha.states.async_set(A, "unavailable")
     await run(ha, freezer, 9)
     assert count() == (1, 0, 0)
@@ -338,8 +348,7 @@ async def test_no_second_repair_right_after_a_restart(ha, freezer):
     await run(ha, freezer, 600, [A], step=60)
     before = count()[0]
     ha.states.async_set(A, "unavailable")
-    while count()[0] == before:
-        await run(ha, freezer, 0.5)
+    await until_repair(ha, freezer, count, before)
     await reload(ha, REPAIR, {"watched": [A, "sensor.typo"], **STEPS})
     await run(ha, freezer, 60)
     assert count()[0] == before + 1
@@ -374,8 +383,7 @@ async def test_a_short_gap_when_the_cooldown_ends_is_not_repaired(ha, freezer):
     ha.states.async_set(A, "20")
     count = await repair(ha, [A])
     ha.states.async_set(A, "unavailable")
-    while count()[0] == 0:
-        await run(ha, freezer, 0.5)
+    await until_repair(ha, freezer, count, 0)
     await run(ha, freezer, 179, [A])
     ha.states.async_set(A, "unavailable")
     await run(ha, freezer, 2)
@@ -481,3 +489,176 @@ async def test_run_by_hand_repairs_now(ha, freezer):
     await ha.services.async_call("automation", "trigger", {"entity_id": "automation.x"})
     await settle()
     assert count() == (1, 0, 0)
+
+
+# ---------------------------------------------------------------- what Home Assistant does not remember (second review)
+def fresh_unavailable(hass, *ids):
+    """As after a restart: the entity is added again, already unavailable."""
+    for e in ids:
+        hass.states.async_remove(e)
+        hass.states.async_set(e, "unavailable")
+
+
+async def first_repair(hass, freezer, count, alive=()):
+    hass.states.async_set(A, "unavailable")
+    await until_repair(hass, freezer, count, 0, alive)
+
+
+async def test_a_failure_shortly_before_a_restart_is_repaired_a_day_later_at_most(ha, freezer):
+    count = await repair(ha, [A, B])
+    await run(ha, freezer, 30, [A, B])
+    await first_repair(ha, freezer, count, [B])
+    await run(ha, freezer, 15, [A, B])
+    ha.states.async_set(B, "unavailable")
+    await run(ha, freezer, 5, [A])
+    fresh_unavailable(ha, B)
+    await reload(ha, REPAIR, {"watched": [A, B], **STEPS})
+    await run(ha, freezer, 20 * 60, [A], step=60)
+    assert count()[0] == 1
+    await run(ha, freezer, 76 * 60, [A], step=60)
+    assert count()[0] == 2
+
+
+async def test_a_radio_that_fails_again_just_before_a_restart_is_repaired_again(ha, freezer):
+    count = await repair(ha, [A, B])
+    await run(ha, freezer, 30, [A, B])
+    ha.states.async_set(B, "unavailable")
+    await first_repair(ha, freezer, count)
+    await run(ha, freezer, 10, [A, B])
+    fresh_unavailable(ha, A, B)
+    await run(ha, freezer, 5)
+    fresh_unavailable(ha, A, B)
+    await reload(ha, REPAIR, {"watched": [A, B], **STEPS})
+    await run(ha, freezer, 48 * 60, step=60)
+    assert count()[0] == 2
+
+
+async def test_switched_off_and_on_shortly_after_a_repair(ha, freezer):
+    count = await repair(ha, [A, B])
+    await run(ha, freezer, 30, [A, B])
+    await first_repair(ha, freezer, count, [B])
+    await run(ha, freezer, 15, [A, B])
+    ha.states.async_set(B, "unavailable")
+    await run(ha, freezer, 3, [A])
+    for s in ("turn_off", "turn_on"):
+        await ha.services.async_call("automation", s, {"entity_id": "automation.x"})
+        await settle()
+        await run(ha, freezer, 1, [A])
+    await run(ha, freezer, 48 * 60, [A], step=60)
+    assert count()[0] == 2
+
+
+async def test_a_restart_long_ago_does_not_cancel_the_next_repair(ha, freezer):
+    count = await repair(ha, [A, B])
+    await run(ha, freezer, 30, [A, B])
+    await first_repair(ha, freezer, count, [B])
+    await run(ha, freezer, 20, [A, B])
+    await reload(ha, REPAIR, {"watched": [A, B], **STEPS})
+    await run(ha, freezer, 2 * 1440, [A, B], step=600)
+    ha.states.async_set(B, "unavailable")
+    await run(ha, freezer, 1, [A])
+    ha.bus.async_fire("automation_reloaded")  # another automation is saved
+    await settle()
+    await run(ha, freezer, 60, [A], step=60)
+    assert count() == (2, 1, 1)
+
+
+async def test_a_sensor_that_stopped_early_but_was_not_known_silent_is_repaired(ha, freezer):
+    count = await repair(ha, [A, B])
+    await run(ha, freezer, 5, [A, B])
+    await run(ha, freezer, 55, [A])
+    await first_repair(ha, freezer, count)
+    await run(ha, freezer, 48 * 60, [A], step=60)
+    assert count()[0] == 2
+
+
+@pytest.mark.parametrize("flips_after", [1, 10])
+async def test_a_dead_sensor_that_changes_between_unknown_and_unavailable_does_not_loop(ha, freezer, flips_after):
+    """Step 2 reloads the integration: the dead sensor becomes unknown, then unavailable again."""
+    ha.states.async_set(A, "20")
+    n, since = [], [0]
+
+    async def reload_integration(call):
+        n.append(1)
+        since[0] = 0
+        ha.states.async_set(A, "unknown")
+
+    ha.services.async_register("test", "integration", reload_integration)
+    await repair(ha, [A], step_2=[{"action": "test.integration"}])
+    ha.states.async_set(A, "unavailable")
+    for _ in range(23 * 60):
+        await run(ha, freezer, 1, step=60)
+        since[0] += 1
+        if since[0] == flips_after and n:
+            ha.states.async_set(A, "unavailable")
+    assert len(n) == 1
+
+
+async def test_a_restart_of_home_assistant_with_a_late_unavailable_does_not_loop(ha, freezer):
+    ha.states.async_set(A, "20")
+    boots, m = [], None
+    inputs = {"watched": [A], **STEPS, "step_2": [{"action": "test.reboot"}]}
+
+    async def reboot(call):
+        boots.append(1)
+
+    ha.services.async_register("test", "reboot", reboot)
+    await repair(ha, [A], step_2=inputs["step_2"])
+    ha.states.async_set(A, "unavailable")
+    done = 0
+    for _ in range(23 * 60):
+        await run(ha, freezer, 1, step=60)
+        m = None if m is None else m + 1
+        if m == 10:
+            ha.states.async_set(A, "unavailable")
+        if len(boots) > done:
+            done, m = len(boots), 0
+            ha.states.async_remove(A)
+            ha.states.async_set(A, "unknown")
+            await reload(ha, REPAIR, inputs)
+    assert len(boots) == 1
+
+
+async def test_an_old_value_published_again_by_the_repair_is_one_repair_a_day(ha, freezer):
+    """Flat battery: step 1 restarts Zigbee2MQTT, which publishes the last known value again."""
+    ha.states.async_set(A, "20")
+    n = []
+
+    async def z2m(call):
+        n.append(1)
+        ha.states.async_set(A, "unavailable")
+        ha.states.async_set(A, "20")
+
+    ha.services.async_register("test", "z2m", z2m)
+    await repair(ha, [A], step_1=[{"action": "test.z2m"}])
+    await run(ha, freezer, 72 * 60, step=60)
+    assert len(n) <= 3
+
+
+async def test_a_sensor_that_alternates_between_two_silent_states_is_seen(ha, freezer):
+    ha.states.async_set(A, "20")
+    count = await repair(ha, [A])
+    for i in range(12):
+        ha.states.async_set(A, "unavailable" if i % 2 else "unknown")
+        await run(ha, freezer, 5, step=60)
+    assert count()[0] == 1
+
+
+async def test_a_sensor_that_alternates_between_two_silent_states_is_announced(ha, freezer):
+    ha.states.async_set(A, "20")
+    calls = await alert(ha, [A])
+    for i in range(15):
+        ha.states.async_set(A, "unavailable" if i % 2 else "unknown")
+        await run(ha, freezer, 4, step=60)
+    assert events(calls) == [("silent", "a")]
+
+
+async def test_reminders_do_not_hide_a_new_silent_sensor(ha, freezer):
+    for e in (A, B):
+        ha.states.async_set(e, "20")
+    calls = await alert(ha, [A, B], reminder_hours=1, group_minutes=120)
+    ha.states.async_set(A, "unavailable")
+    await run(ha, freezer, 30, [B])
+    ha.states.async_set(B, "unavailable")
+    await run(ha, freezer, 180, step=60)
+    assert any(c.data["new"] == "b" for c in calls)

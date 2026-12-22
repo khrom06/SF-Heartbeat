@@ -137,6 +137,7 @@ What to expect:
 
 * The repair waits for the **cooldown** (default 3 h) between two repairs, even if one of your steps restarts Home Assistant: a sensor that keeps dropping in and out cannot restart things in a loop. A failure during the cooldown is repaired when it ends, not forgotten.
 * One repair each time a sensor goes silent: a dead sensor is not repaired again and again, and does not prevent the repair of the others. A step that fails does not prevent the next one.
+* **When it cannot tell, it waits a day.** A sensor that falls silent within about half an hour of a repair, or around a restart of Home Assistant, may be a new failure or the same dead sensor, moved by the repair itself. The next try then comes 24 hours after the last one. So a flat battery can cost you one repair a day at most: replace it, or remove the sensor from the list.
 * A **grace period** ignores the short gap that follows a restart of Home Assistant or of Zigbee2MQTT.
 * Do not add the **Stop** building block to your own actions: it would end the watch. A *condition* is fine.
 * Nothing is sent or restarted unless *you* put it in an action block.
