@@ -141,7 +141,7 @@ What to expect:
 ### Loop and spam safety (by design)
 
 * The repair waits for the **cooldown** (default 3 h) between two repairs, even if one of your steps restarts Home Assistant: a sensor that keeps dropping in and out cannot restart things in a loop. A failure during the cooldown is repaired when it ends, not forgotten.
-* A sensor that stays silent after a repair is left alone until it works again, and does not prevent the repair of the others. A step that fails does not prevent the next one.
+* A sensor that stays silent after a repair is left alone until it works again, and does not prevent the repair of the others. The steps act on your whole network, so a sensor that was already silent when another one was repaired counts as repaired too. The alert blueprint keeps telling you about it. A step that fails does not prevent the next one.
 * **Exception:** if it went silent just after a repair (about half an hour) or a restart, SF Heartbeat cannot be sure that it is the same failure. It may try again, once a day at most. If the sensor is dead for good, change its battery or remove it from the list.
 * A **grace period** ignores the short gap that follows a restart of Home Assistant or of Zigbee2MQTT.
 * Do not add the **Stop** building block to your own actions: it would end the watch. A *condition* is fine.
