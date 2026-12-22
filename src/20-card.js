@@ -205,12 +205,12 @@ class SFHeartbeatCard extends SFCard {
     .pulse.ok path { stroke:var(--sf-green); filter:drop-shadow(0 0 4px rgb(var(--sf-green-rgb) / .7)); stroke-dasharray:240; animation:beat 2.6s linear infinite; }
     .pulse.bad path { stroke:var(--sf-red); filter:drop-shadow(0 0 4px rgb(var(--sf-red-rgb) / .7)); }
     @keyframes beat { from { stroke-dashoffset:240; } to { stroke-dashoffset:-240; } }
-    .row { display:flex; align-items:center; gap:10px; padding:7px 4px; border-top:1px solid rgb(var(--sf-cyan-rgb) / .12); }
+    .row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:7px 4px; border-top:1px solid rgb(var(--sf-cyan-rgb) / .12); }
     .row:first-of-type { border-top:0; } .row:hover { background:rgb(var(--sf-cyan-rgb) / .06); }
     .dot { width:8px; height:8px; border-radius:50%; flex:none; background:var(--sf-red); box-shadow:0 0 6px var(--sf-red); }
     .dot.unavailable { background:var(--sf-amber); box-shadow:0 0 6px var(--sf-amber); } .dot.batt { background:var(--sf-amber); box-shadow:0 0 6px var(--sf-amber); }
-    .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--sf-strong); }
-    .why { color:var(--sf-dim); font-size:12px; text-align:right; white-space:nowrap; }
+    .nm { flex:1 1 9em; min-width:0; overflow-wrap:anywhere; color:var(--sf-strong); }   /* a long name goes to the next line: a sensor that cannot be named is of no use */
+    .why { color:var(--sf-dim); font-size:12px; text-align:end; flex:0 1 auto; overflow-wrap:anywhere; }
     .sub { margin:12px 0 4px; font-family:Orbitron, ui-sans-serif, sans-serif; font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--sf-amber); }
     .more { padding:6px 4px; color:var(--sf-dim); font-size:12px; }
     .empty small { font-size:12px; line-height:1.5; letter-spacing:normal; } .empty strong { color:var(--sf-strong); }
@@ -226,12 +226,12 @@ class SFHeartbeatCard extends SFCard {
     // without a list to watch, silence is not checked at all: saying "all sensors reporting" would be false
     else if (!r.silent.length && !r.low.length) return h + (r.watched ? `<div class="empty">${sfEsc(t("ok"))}<br><small>${sfEsc(t("nominal", { n: r.watched }))}</small></div>` : `<div class="empty">${sfEsc(t("ok_scan"))}<br><small>${sfEsc(t("scan_hint"))}</small></div>`);
     const row = (cls, id, name, why) => `<div class="row" data-act="info" data-id="${sfEsc(id)}" role="button" tabindex="0" aria-label="${sfEsc(name + ", " + why)}"><span class="dot ${cls}" aria-hidden="true"></span><span class="nm">${sfEsc(name)}</span><span class="why">${sfEsc(why)}</span></div>`;
-    for (const s of r.silent.slice(0, max)) h += row(s.reason, s.id, s.name, s.reason === "stale" ? t("stale", { age: sfAge(s.age) }) : s.reason === "missing" ? t("missing") : t("unavailable") + (Number.isFinite(s.age) ? " · " + sfAge(s.age) : ""));
+    for (const s of r.silent.slice(0, max)) h += row(s.reason, s.id, s.name, s.reason === "stale" ? t("stale", { age: sfAge(s.age, L) }) : s.reason === "missing" ? t("missing") : t("unavailable") + (Number.isFinite(s.age) ? " · " + sfAge(s.age, L) : ""));
     if (r.silent.length > max) h += `<div class="more">${sfEsc(t("more", { n: r.silent.length - max }))}</div>`;
     if (r.low.length) { h += `<div class="sub">${sfEsc(t("batt"))}</div>`; for (const b of r.low.slice(0, max)) h += row("batt", b.id, b.name, Math.round(b.pct) + " %"); }
     return h;
   }
   onAct(el) { if (el.dataset.act === "info") sfMoreInfo(this, el.dataset.id); }
 }
-sfRegister("sf-heartbeat-card", SFHeartbeatCard, "SF Heartbeat", "Lists sensors that stopped reporting (stale, unavailable, missing) and low batteries.");
+sfRegister("sf-heartbeat-card", SFHeartbeatCard, "SF Heartbeat", { en: "Lists the sensors that stopped reporting, and the low batteries.", fr: "Liste les capteurs qui ne répondent plus, et les piles faibles.", de: "Zeigt Sensoren, die sich nicht mehr melden, und schwache Batterien.", es: "Muestra los sensores que ya no responden y las pilas bajas.", nl: "Toont sensoren die zich niet meer melden, en zwakke batterijen.", it: "Elenca i sensori che non rispondono più e le batterie scariche.", pt: "Mostra os sensores que deixaram de reportar e as pilhas fracas.", pl: "Pokazuje czujniki, które przestały się zgłaszać, i słabe baterie.", ru: "Показывает датчики, которые перестали отвечать, и разряженные батареи.", zh: "列出停止上报的传感器和低电量电池。", ar: "يعرض المستشعرات التي توقفت عن الإبلاغ والبطاريات الضعيفة." });
 window.__sfHeartbeat = { classify: hbClassify, i18n: HB_I18N };   // exposed for the test page only

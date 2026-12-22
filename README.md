@@ -93,6 +93,9 @@ battery_threshold: 20            # % — list sensors with device_class battery 
 ignore: ["^sensor\\.test_", "_rssi$"]   # regular expressions, matched against the entity id
 max_rows: 8
 theme: auto                      # auto | dark | light
+look: calm                       # optional: no glow, no corner brackets
+accent: amber                    # optional: amber, green, pink, red or "#rrggbb"
+motion: "off"                    # optional: no animation
 ```
 
 * **Silent** = unavailable / unknown / not found, or (for `watch`) no report for longer than `max_silence`. Staleness is only checked for the entities in `watch`: a sensor that is not listed there is only reported when it is `unavailable`.

@@ -18,7 +18,12 @@
 - **Card: a question to Home Assistant that never got an answer** no longer hides a silent sensor: the card waits 15 seconds.
 - **Alert: "recovered" without any alert before it**, after a short gap or a restart. A sensor that only blinked is no longer named.
 
+### Added
+- Card: `look: calm`, `accent` and `motion: "off"` (no animation), as in SF Cards. Your Home Assistant theme can set them for all the SF cards at once.
+
 ### Changed
+- Card: long sensor names go to the next line instead of being cut, and ages use the units of your language.
+- Card: the keyboard focus stays where it is when the list changes.
 - Alert: the automation shows as "running" while a sensor is silent; the reminder is counted from the last message; new variable `new_names`; new setting "Shortest time between two silent messages" (15 minutes), for the day the whole radio fails.
 - Blueprints: Home Assistant 2025.4 or later. Descriptions in plain words.
 
