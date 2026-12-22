@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.2.0] - 2026-12-22
+**A sensor stuck on a steady 21 °C is no longer a false alarm, and each silent sensor gets its own alert and its own repair.**
+
 **What you need to do:** if you use the blueprints, import them again with the two buttons of the README and confirm the replacement (your automations and their settings are kept). Nothing to do for the card.
 
 ### Fixed
