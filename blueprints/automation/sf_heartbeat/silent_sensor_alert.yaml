@@ -7,7 +7,7 @@ blueprint:
     It is normal to see this automation as "running", even for days: it is waiting for the sensors to come back. Do not stop it. If a sensor is gone
     for good, remove it from the list. Do not add the "Stop" building block to your actions: it would end the watch.
 
-    One message per sensor. When Home Assistant restarts, or when you save this automation, it forgets what it told you: you may get the message
+    You get one message when a sensor goes silent; those that follow within 15 minutes are grouped in the next one. When Home Assistant restarts, or when you save this automation, it forgets what it told you: you may get the message
     again, and no "recovered" message comes if the sensors are already back.
 
     Variables available inside your actions: `event` (silent | recovered | reminder), `silent_count`, `silent_names` (comma separated),
@@ -31,7 +31,9 @@ blueprint:
           multiple: true
     max_silence:
       name: Maximum silence
-      description: Hours without any report before an entity counts as silent. Pick a value above the slowest reporting interval of the watched entities.
+      description: >-
+        Hours without any report before an entity counts as silent. A sensor that keeps sending the same value is fine. But some battery sensors (doors,
+        motion, leaks) send nothing for hours when nothing happens: give those a longer limit, 24 hours for example, or do not watch them.
       default: 2
       selector:
         number:

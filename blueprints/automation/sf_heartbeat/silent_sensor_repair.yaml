@@ -5,9 +5,9 @@ blueprint:
     (e.g. restart Zigbee2MQTT) only if they are still silent, wait, then tell you that the repair did not help.
 
     It cannot loop: one repair at a time, never sooner than the cooldown (default 3 h) after the previous one, even if a step restarts Home Assistant.
-    A sensor that a repair did not bring back is not repaired again until it has worked. A sensor that fails during the cooldown is repaired when it
-    ends, if it is still silent. If it fails within about half an hour of a repair, or around a restart, the next try comes a day later: it may be the
-    same failure.
+    A sensor that fails during the cooldown is repaired when it ends, if it is still silent. A sensor that stays silent after a repair is normally left
+    alone until it works again. Exception: if it went silent just after a repair or a restart, it may be a new failure or the same one, and SF Heartbeat
+    may try again, once a day at most. If the sensor is dead for good, remove it from the list.
     A sensor that no repair brings back does not prevent the repair of the others. A step that fails does not stop the next ones.
 
     "Run" in the menu of the automation starts a repair at once if a sensor is silent, and starts the cooldown even if none is.
@@ -31,7 +31,9 @@ blueprint:
           multiple: true
     max_silence:
       name: Maximum silence
-      description: Hours without any report before an entity counts as silent. Pick a value above the slowest reporting interval of the watched entities.
+      description: >-
+        Hours without any report before an entity counts as silent. A sensor that keeps sending the same value is fine. But some battery sensors (doors,
+        motion, leaks) send nothing for hours when nothing happens: give those a longer limit, 24 hours for example, or do not watch them.
       default: 2
       selector:
         number:

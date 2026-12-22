@@ -22,6 +22,8 @@
 - Alert: the automation shows as "running" while a sensor is silent; the reminder is counted from the last message; new variable `new_names`; new setting "Shortest time between two silent messages" (15 minutes), for the day the whole radio fails.
 - Blueprints: Home Assistant 2025.4 or later. Descriptions in plain words.
 
+- README: installation for the Marketplace of 2026.11, uninstall, how to fill the two repair steps. `SECURITY.md`. GitHub Actions pinned and kept up to date by Dependabot.
+
 ### Tests
 - `test/ha`: both blueprints in Home Assistant core with a fast-forwarded clock (47 tests), run in GitHub Actions.
 
