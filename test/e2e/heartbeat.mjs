@@ -26,6 +26,7 @@ check("starting point: everything reports, nothing fired", (await num("counter.e
 // 1. A flap shorter than the grace period fires nothing
 await setBool(ALIVE, false); await sleep(2000); await setBool(ALIVE, true); await sleep(10000);
 check("a 2 s gap (< grace) raises no alert", (await num("counter.e2e_silent")) === 0);
+check("... and announces no recovery", (await num("counter.e2e_recovered")) === 0);
 check("... and starts no repair", (await state("input_boolean.e2e_step1")) === "off");
 
 // 2. A real silence: one alert, names listed, no spam while it lasts

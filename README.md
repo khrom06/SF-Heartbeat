@@ -30,7 +30,7 @@ Same HUD look as [SF Cards](https://github.com/khrom06/SF-Cards): the cards sit 
 | Piece | What it does |
 |---|---|
 | `sf-heartbeat-card` | Lists silent entities (no report for N hours, `unavailable`, or missing) and low batteries, with an ECG line that turns red. Tap a row for the usual more-info dialog. |
-| Blueprint **silent sensor alert** | Runs *your* actions when watched sensors go silent, when they are all back, and optionally as a reminder. Fires once per episode. |
+| Blueprint **silent sensor alert** | Runs *your* actions when a watched sensor goes silent, when they are all back, and optionally as a reminder. One message per sensor, no repeats. |
 | Blueprint **graded repair** | Step 1 (e.g. restart the Zigbee radio) → wait → step 2 (e.g. restart Zigbee2MQTT) → wait → "repair failed" actions. Cooldown and single mode: it cannot loop. |
 
 ## Installation
@@ -100,11 +100,13 @@ theme: auto                      # auto | dark | light
 * **Nothing configured**: if you turn off every source (empty `watch`, `scan_unavailable: false`, `battery_threshold: 0`) the card shows a welcome message instead of a misleading "all good". A `watch` that is not a list of entities gets a visible message too.
 * `scan_unavailable` skips domains that are unavailable by design (`update`, `button`, `device_tracker`, `person`…).
 * Languages: en, fr, es, de, nl, it, pt, pl, ru, zh, ar (right-to-left for Arabic), the same eleven as SF Cards. The card follows the Home Assistant language; set `language: xx` on a card to force one. **All translations were written by Claude (an AI), not by professional translators, and may contain mistakes**: corrections are welcome as issues or pull requests.
+* **Steady values**: Home Assistant does not tell the browser when a sensor last *reported*, only when its value last *changed*. When a watched sensor looks silent, the card asks the server for the real date before listing it (only for the suspects, a few times an hour), so a room at a steady 21 °C is not a false alarm.
+* **Empty `watch`**: the card then only lists unavailable entities, and says so. It cannot find a frozen sensor that you did not ask it to watch.
 * Cost: it re-renders only when the *set* of silent entities changes, plus a 60 s timer to keep the ages current. A busy instance does not make it redraw.
 
 ## The blueprints
 
-**Silent sensor alert** — choose the entities, the maximum silence and a grace period, then add your own actions (mobile notification, TTS, persistent notification…). Inside the actions you get `event` (`silent`, `recovered`, `reminder`), `silent_count`, `silent_names` and `silent_list`:
+**Silent sensor alert** — choose the entities, the maximum silence and a grace period, then add your own actions (mobile notification, TTS, persistent notification…). Inside the actions you get `event` (`silent`, `recovered`, `reminder`), `silent_count`, `silent_names`, `silent_list`, and `new_names` (only the sensors that were not in the previous message):
 
 ```yaml
 - action: notify.mobile_app_phone
@@ -115,14 +117,20 @@ theme: auto                      # auto | dark | light
 
 The names in `silent_names` / `silent_list` are the template `state.name`: in Home Assistant core that is the state's `friendly_name` attribute when it has one, else the object id. So the blueprint follows whatever name Home Assistant writes there (on 2026.11, device + entity), and it depends on `friendly_name`, which Home Assistant announces as planned for deprecation. Nothing to change today; if the attribute is ever dropped, the blueprint would have to switch to `entity_name()` / `device_name()`.
 
+What to expect: a sensor already silent when Home Assistant starts is announced after the grace period; a second sensor that fails while the first is still silent gets its own message; "Sensors back" only comes after an alert.
+
 **Graded repair** — the same entity list, then up to three action blocks. Typical Zigbee setup: step 1 presses the coordinator's *restart radio* button, step 2 restarts the Zigbee2MQTT app (`hassio.addon_restart`/`app_restart`), the failure block sends a "needs a human" notification. After each step it waits and checks whether the sensors are back; if they are, it stops.
 
 ### Loop and spam safety (by design)
 
-* Both blueprints use **template triggers**, which fire only when the condition changes from false to true — not on every evaluation.
+* Each automation stays **"running"** from the first silent sensor until all are back. That is normal: it is how it remembers what it has already told you or tried to repair.
+* After a restart of Home Assistant (or after you save any automation), sensors that are still silent are announced once more.
+* Do not put a **stop** action in your own blocks: it would end the watch. A *condition* is fine.
 * A configurable **grace period** (and a *recovery delay* before the "recovered" event) ignores the gaps that follow a Home Assistant or broker restart.
-* The repair runs in `single` mode with a **cooldown** (default 3 h) checked before each run, so flapping sensors cannot trigger a restart loop.
+* The repair runs in `single` mode with a **cooldown** (default 3 h) between two repairs, so flapping sensors cannot trigger a restart loop. A failure during the cooldown is repaired when it ends, not forgotten. A step that fails does not prevent the next one.
 * Nothing is sent or restarted unless *you* put it in an action block.
+
+**Already using the blueprints?** Home Assistant does not update them by itself: import them again with the buttons above (it offers to replace the file). They need Home Assistant **2025.4** or later.
 
 ## Troubleshooting
 
@@ -136,8 +144,9 @@ The names in `silent_names` / `silent_list` are the template `state.name`: in Ho
 ## Tests
 
 ```bash
-./test/run.sh   # build check, 805 render checks in headless Chrome (all 11 languages, fake data) and offline blueprint checks
+./test/run.sh   # build check, render checks in headless Chrome (all 11 languages, fake data) and offline blueprint checks
 HA_URL=... HA_TOKEN=... python3 test/blueprint_templates.py   # optional: renders the blueprint templates on a real instance (read-only)
+pytest --asyncio-mode=auto test/ha                             # the blueprints in Home Assistant core, with a fast-forwarded clock (see the file)
 node test/e2e/heartbeat.mjs                                    # full run on a throw-away Home Assistant
 ```
 

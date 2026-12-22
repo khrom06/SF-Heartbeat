@@ -5,14 +5,16 @@ blueprint:
     step 1 (e.g. restart the Zigbee radio), wait, step 2 (e.g. restart Zigbee2MQTT), wait, then a final "repair failed" action
     (e.g. a notification).
 
-    Loop safety: the automation runs in single mode (a repair in progress is never restarted), it fires once per silence episode,
-    and a cooldown (default 3 h) prevents a new repair right after the last one even if the sensors flap.
+    Loop safety: one repair at a time, one repair per sensor that goes silent, and never sooner than the cooldown (default 3 h) after the
+    previous one. A failure during the cooldown is not forgotten: it is repaired when the cooldown ends, if the sensor is still silent. A sensor
+    that no repair brings back does not prevent the repair of the others. The automation shows as "running" while it watches.
+    A step that fails (device unreachable) does not stop the next ones. Do not use a "stop" action in the steps: it would end the watch.
     Part of SF Heartbeat, https://github.com/khrom06/SF-Heartbeat
   domain: automation
   author: khrom06
   source_url: https://github.com/khrom06/SF-Heartbeat/blob/main/blueprints/automation/sf_heartbeat/silent_sensor_repair.yaml
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2025.4.0
   input:
     watched:
       name: Entities to watch
@@ -90,50 +92,116 @@ trigger_variables:
 
 triggers:
   - trigger: template
+    id: silent
     value_template: >-
-      {% set ns = namespace(n=0) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{{ ns.n > 0 }}
+      {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count > 0 }}
     for:
       minutes: !input grace_minutes
+  # A template trigger only fires on a false -> true change: sensors that are already silent when Home Assistant starts, or when the automation
+  # is saved, would never be noticed.
+  - trigger: homeassistant
+    event: start
+    id: start
+  - trigger: event
+    event_type: automation_reloaded
+    id: start
 
 conditions:
-  - alias: Cooldown (evaluated before this run updates last_triggered)
+  - alias: Something is silent
     condition: template
     value_template: >-
-      {{ this.attributes.last_triggered is none
-         or (now() - this.attributes.last_triggered).total_seconds() > (cooldown_hours | float(3)) * 3600 }}
+      {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count > 0 }}
 
 variables:
   watched: !input watched
   limit_h: !input max_silence
-  cooldown_hours: !input cooldown_hours
+  grace: !input grace_minutes
+  cooldown: !input cooldown_hours
   wait_minutes: !input wait_minutes
+  # `this` is the automation before this run: the time of the previous one, kept by Home Assistant across a restart
+  last_repair: "{{ this.attributes.last_triggered.timestamp() if this is defined and this.attributes.last_triggered | default(none) is not none else 0 }}"
+  given_up: []      # the sensors that a repair did not bring back
+  over: false
 
 actions:
-  - alias: Step 1
-    sequence: !input step_1
-  - alias: Wait for recovery after step 1
-    wait_template: >-
-      {% set ns = namespace(n=0) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{{ ns.n == 0 }}
-    timeout: "{{ (wait_minutes | float(10)) * 60 }}"
-    continue_on_timeout: true
-  - alias: Still silent after step 1?
-    if:
-      - condition: template
-        value_template: >-
-          {% set ns = namespace(n=0) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{{ ns.n > 0 }}
+  - alias: After a start, give the sensors the grace period to report
+    if: "{{ trigger is defined and trigger.id | default('') == 'start' }}"
     then:
-      - alias: Step 2
-        sequence: !input step_2
-      - alias: Wait for recovery after step 2
-        wait_template: >-
-          {% set ns = namespace(n=0) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{{ ns.n == 0 }}
-        timeout: "{{ (wait_minutes | float(10)) * 60 }}"
+      - wait_template: >-
+          {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count == 0 }}
+        timeout: "{{ grace * 60 }}"
         continue_on_timeout: true
-      - alias: Still silent after step 2?
-        if:
-          - condition: template
-            value_template: >-
-              {% set ns = namespace(n=0) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{{ ns.n > 0 }}
-        then:
-          - alias: Repair failed
-            sequence: !input on_failure
+  - alias: Repair, then watch until every sensor is back
+    repeat:
+      until: "{{ over }}"
+      sequence:
+        - alias: Cooldown since the previous repair (ends early when nothing needs a repair any more)
+          if: "{{ now().timestamp() < last_repair + cooldown * 3600 }}"
+          then:
+            - wait_template: >-
+                {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | reject('in', given_up) | list | count == 0 }}
+              timeout: "{{ last_repair + cooldown * 3600 - now().timestamp() }}"
+              continue_on_timeout: true
+        - variables:
+            target: >-
+              {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | reject('in', given_up) | list }}
+        - if: "{{ target | count > 0 }}"
+          then:
+            - variables:
+                last_repair: "{{ now().timestamp() }}"
+            - alias: Step 1
+              continue_on_error: true
+              sequence: !input step_1
+            - alias: Wait for recovery after step 1
+              wait_template: >-
+                {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | select('in', target) | list | count == 0 }}
+              timeout: "{{ wait_minutes * 60 }}"
+              continue_on_timeout: true
+            - alias: Still silent after step 1?
+              if: "{{ not wait.completed }}"
+              then:
+                - alias: Step 2
+                  continue_on_error: true
+                  sequence: !input step_2
+                - alias: Wait for recovery after step 2
+                  wait_template: >-
+                    {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | select('in', target) | list | count == 0 }}
+                  timeout: "{{ wait_minutes * 60 }}"
+                  continue_on_timeout: true
+                - alias: Still silent after step 2?
+                  if: "{{ not wait.completed }}"
+                  then:
+                    - alias: Repair failed
+                      continue_on_error: true
+                      sequence: !input on_failure
+        - variables:
+            given_up: >-
+              {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | select('in', given_up + target) | list }}
+        - alias: Wait until the list of silent sensors changes
+          wait_template: >-
+            {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count == 0 or ns.l | sort != given_up | sort }}
+        - variables:
+            silent: >-
+              {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l }}
+        - variables:
+            given_up: "{{ silent | select('in', given_up) | list }}"
+        - alias: Another failure must last as long as the first one before its repair
+          if: "{{ silent | count > 0 }}"
+          then:
+            - wait_template: >-
+                {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | reject('in', given_up) | list | count == 0 }}
+              timeout: "{{ grace * 60 }}"
+              continue_on_timeout: true
+          else:
+            - alias: All back. Stay until the cooldown ends, so that a relapse is repaired after it
+              if: "{{ now().timestamp() < last_repair + cooldown * 3600 }}"
+              then:
+                - wait_template: >-
+                    {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count > 0 }}
+                  timeout: "{{ last_repair + cooldown * 3600 - now().timestamp() }}"
+                  continue_on_timeout: true
+                - variables:
+                    over: "{{ not wait.completed }}"
+              else:
+                - variables:
+                    over: true

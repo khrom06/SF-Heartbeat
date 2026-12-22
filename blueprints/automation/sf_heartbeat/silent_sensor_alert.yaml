@@ -1,19 +1,22 @@
 blueprint:
   name: "SF Heartbeat: silent sensor alert"
   description: >-
-    Runs your actions when watched sensors go silent, when they all come back, and (optionally) as a periodic reminder while some are still silent.
+    Runs your actions when a watched sensor goes silent, when they are all back, and (optionally) as a periodic reminder while some are still silent.
     Nothing is sent by the blueprint itself: you decide what happens in the action blocks (notification, TTS, persistent notification...).
 
     Variables available inside your actions: `event` (silent | recovered | reminder), `silent_count`, `silent_names` (comma separated),
-    `silent_list` (list of {entity, name, reason, minutes}; reason is stale | unavailable | missing).
+    `silent_list` (list of {entity, name, reason, minutes}; reason is stale | unavailable | missing), `new_names` (only the sensors that
+    were not in the previous message).
 
-    The alert fires once per episode (template triggers only fire on a false -> true change), so it cannot loop or spam.
+    One message per sensor that goes silent: a sensor that stays dead is not repeated, and does not hide the next one. The automation keeps
+    running (it shows as "running") from the first alert until every sensor is back. After a restart of Home Assistant, sensors that are still
+    silent are announced again. Do not use a "stop" action in your actions: it would end the watch.
     Part of SF Heartbeat, https://github.com/khrom06/SF-Heartbeat
   domain: automation
   author: khrom06
   source_url: https://github.com/khrom06/SF-Heartbeat/blob/main/blueprints/automation/sf_heartbeat/silent_sensor_alert.yaml
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2025.4.0
   input:
     watched:
       name: Entities to watch
@@ -37,7 +40,7 @@ blueprint:
           mode: box
     grace_minutes:
       name: Grace period
-      description: Minutes the condition must hold before the alert fires. Ignores the gaps seen right after a Home Assistant or broker restart.
+      description: Minutes a sensor must stay silent before the alert fires. Ignores the gaps seen right after a Home Assistant or broker restart.
       default: 5
       selector:
         number:
@@ -63,6 +66,7 @@ blueprint:
         action: {}
     reminder_hours:
       name: Reminder every N hours (0 = no reminder)
+      description: Counted from the last message.
       default: 0
       selector:
         number:
@@ -70,8 +74,7 @@ blueprint:
           max: 24
           mode: box
 
-mode: queued
-max: 5
+mode: single
 max_exceeded: silent
 
 trigger_variables:
@@ -82,50 +85,128 @@ triggers:
   - trigger: template
     id: silent
     value_template: >-
-      {% set ns = namespace(n=0) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{{ ns.n > 0 }}
+      {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count > 0 }}
     for:
       minutes: !input grace_minutes
-  - trigger: template
-    id: recovered
+  # A template trigger only fires on a false -> true change: sensors that are already silent when Home Assistant starts, or when the automation
+  # is saved, would never be noticed.
+  - trigger: homeassistant
+    event: start
+    id: start
+  - trigger: event
+    event_type: automation_reloaded
+    id: start
+
+conditions:
+  - alias: Something is silent
+    condition: template
     value_template: >-
-      {% set ns = namespace(n=0) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{{ ns.n == 0 }}
-    for:
-      minutes: !input recover_minutes
-  - trigger: time_pattern
-    id: reminder
-    hours: "/1"
-    minutes: 0
-    seconds: 0
+      {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count > 0 }}
 
 variables:
   watched: !input watched
   limit_h: !input max_silence
+  grace: !input grace_minutes
+  recover: !input recover_minutes
   reminder_hours: !input reminder_hours
-  event: "{{ trigger.id }}"
-  # `s.name` is the template state.name. In Home Assistant core it is the `friendly_name` attribute of the state when there is one, else the
-  # object id (State.name in homeassistant/core.py). So it follows whatever name Home Assistant writes into `friendly_name`, and it depends on that
-  # attribute, which Home Assistant 2026.11 announces as planned for deprecation. Nothing to change today; if the attribute is ever dropped,
-  # use entity_name() / device_name() instead (entity_name() needs Home Assistant 2026.4+, which would raise min_version).
-  silent_list: >-
-          {% set ns = namespace(l=[]) %}
-          {% for e in watched %}
-            {% set s = states[e] %}
-            {% if s is none %}
-              {% set ns.l = ns.l + [{'entity': e, 'name': e, 'reason': 'missing', 'minutes': none}] %}
-            {% elif s.state in ['unavailable', 'unknown'] %}
-              {% set ns.l = ns.l + [{'entity': e, 'name': s.name, 'reason': 'unavailable', 'minutes': ((now() - s.last_reported).total_seconds() / 60) | round(0)}] %}
-            {% elif (now() - s.last_reported).total_seconds() > limit_h * 3600 %}
-              {% set ns.l = ns.l + [{'entity': e, 'name': s.name, 'reason': 'stale', 'minutes': ((now() - s.last_reported).total_seconds() / 60) | round(0)}] %}
-            {% endif %}
-          {% endfor %}
-          {{ ns.l }}
-  silent_count: "{{ silent_list | count }}"
-  silent_names: "{{ silent_list | map(attribute='name') | join(', ') }}"
+  told: []          # the silent sensors already announced
+  remind_at: 0      # when the next reminder is due (timestamp)
+  first: true
+  over: false
 
 actions:
-  - alias: A reminder only runs when enabled, on its hour, and while something is still silent
-    condition: template
-    value_template: >-
-      {{ event != 'reminder' or (reminder_hours | int(0) > 0 and now().hour % (reminder_hours | int(1)) == 0 and silent_count > 0) }}
-  - alias: Your actions
-    sequence: !input on_alert
+  - alias: After a start, give the sensors the grace period to report
+    if: "{{ trigger is defined and trigger.id | default('') == 'start' }}"
+    then:
+      - wait_template: >-
+          {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count == 0 }}
+        timeout: "{{ grace * 60 }}"
+        continue_on_timeout: true
+  # One turn of this loop = one thing to say: a new silent sensor, a reminder, or everything back.
+  - alias: Follow the silence until every sensor is back
+    repeat:
+      until: "{{ over }}"
+      sequence:
+        - variables:
+            event: ""
+            pending: []
+        - alias: Wait until the list of silent sensors changes, or for the reminder
+          if: "{{ not first }}"
+          then:
+            - wait_template: >-
+                {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | sort != told | sort }}
+              timeout: "{{ [remind_at - now().timestamp(), 1] | max if reminder_hours > 0 else 604800 }}"
+              continue_on_timeout: true
+        - variables:
+            silent: >-
+              {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l }}
+        - choose:
+            - alias: Everything is back, and stays back
+              conditions: "{{ silent | count == 0 }}"
+              sequence:
+                - wait_template: >-
+                    {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | count > 0 }}
+                  timeout: "{{ recover * 60 }}"
+                  continue_on_timeout: true
+                - if: "{{ not wait.completed }}"
+                  then:
+                    - variables:
+                        event: "{{ 'recovered' if told | count > 0 else '' }}"
+                        over: true
+            - alias: The first alert (the trigger has already waited for the grace period)
+              conditions: "{{ first }}"
+              sequence:
+                - variables:
+                    pending: "{{ silent }}"
+            - alias: Another sensor went silent, and stays silent
+              conditions: "{{ silent | reject('in', told) | list | count > 0 }}"
+              sequence:
+                - variables:
+                    pending: "{{ silent | reject('in', told) | list }}"
+                - wait_template: >-
+                    {% set ns = namespace(l=[]) %}{% for e in watched %}{% set s = states[e] %}{% if s is none or s.state in ['unavailable', 'unknown'] or (now() - s.last_reported).total_seconds() > limit_h * 3600 %}{% set ns.l = ns.l + [e] %}{% endif %}{% endfor %}{{ ns.l | select('in', pending) | list | count == 0 }}
+                  timeout: "{{ grace * 60 }}"
+                  continue_on_timeout: true
+        # `s.name` is the template state.name. In Home Assistant core it is the `friendly_name` attribute of the state when there is one, else the
+        # object id (State.name in homeassistant/core.py). So it follows whatever name Home Assistant writes into `friendly_name`, and it depends on that
+        # attribute, which Home Assistant 2026.11 announces as planned for deprecation. Nothing to change today; if the attribute is ever dropped,
+        # use entity_name() / device_name() instead (entity_name() needs Home Assistant 2026.4+, which would raise min_version).
+        - variables:
+            silent_list: >-
+                {% set ns = namespace(l=[]) %}
+                {% for e in watched %}
+                  {% set s = states[e] %}
+                  {% if s is none %}
+                    {% set ns.l = ns.l + [{'entity': e, 'name': e, 'reason': 'missing', 'minutes': none}] %}
+                  {% elif s.state in ['unavailable', 'unknown'] %}
+                    {% set ns.l = ns.l + [{'entity': e, 'name': s.name, 'reason': 'unavailable', 'minutes': ((now() - s.last_reported).total_seconds() / 60) | round(0)}] %}
+                  {% elif (now() - s.last_reported).total_seconds() > limit_h * 3600 %}
+                    {% set ns.l = ns.l + [{'entity': e, 'name': s.name, 'reason': 'stale', 'minutes': ((now() - s.last_reported).total_seconds() / 60) | round(0)}] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.l }}
+        - variables:
+            silent: "{{ silent_list | map(attribute='entity') | list }}"
+            silent_count: "{{ silent_list | count }}"
+            silent_names: "{{ silent_list | map(attribute='name') | join(', ') }}"
+        - variables:
+            new_names: "{{ silent_list | selectattr('entity', 'in', pending) | map(attribute='name') | join(', ') }}"
+            told: "{{ silent | select('in', told + pending) | list }}"
+        - if: "{{ event == '' and new_names != '' }}"
+          then:
+            - variables:
+                event: silent
+          else:
+            - if: "{{ event == '' and not first and reminder_hours > 0 and now().timestamp() >= remind_at and silent_count > 0 }}"
+              then:
+                - variables:
+                    event: reminder
+        - variables:
+            first: false
+        - if: "{{ event != '' }}"
+          then:
+            - variables:
+                remind_at: "{{ now().timestamp() + reminder_hours * 3600 }}"
+            - alias: Your actions
+              continue_on_error: true
+              sequence: !input on_alert

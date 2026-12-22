@@ -4,7 +4,8 @@ window.T = (() => {
   const check = (cond, msg) => { count++; if (!cond) failures.push(msg); };
   const eq = (a, b, msg) => check(JSON.stringify(a) === JSON.stringify(b), `${msg}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
   const state = (entity_id, state, attributes = {}, extra = {}) => ({ entity_id, state: String(state), attributes, last_changed: extra.last_changed || new Date(Date.now() - 60e3).toISOString(),
-    last_updated: extra.last_updated || extra.last_changed || new Date(Date.now() - 60e3).toISOString(), last_reported: extra.last_reported || extra.last_updated || extra.last_changed || new Date(Date.now() - 60e3).toISOString() });
+    // as in a real browser: Home Assistant does not send last_reported to the frontend; the tests give it as the last time the frontend was told
+    last_updated: extra.last_updated || extra.last_reported || extra.last_changed || new Date(Date.now() - 60e3).toISOString() });
   const ago = (sec) => new Date(Date.now() - sec * 1000).toISOString();
   const hass = (states, extra = {}) => ({ states: Object.fromEntries(states.map((s) => [s.entity_id, s])), language: "en", themes: { darkMode: true }, calls: [], ws: [],
     callService(d, s, data) { this.calls.push({ d, s, data }); return Promise.resolve(); }, callWS(msg) { this.ws.push(msg); return Promise.resolve(extra.wsResult ? extra.wsResult(msg) : []); }, ...extra });

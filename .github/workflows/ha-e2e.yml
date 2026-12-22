@@ -3,9 +3,9 @@ name: E2E on a real Home Assistant
 # (helpers act as fake sensors and loads). Runs on every change to the blueprints or the tests; can also be started by hand.
 on:
   push:
-    paths: ["blueprints/**", "test/e2e/**", ".github/workflows/ha-e2e.yml"]
+    paths: ["blueprints/**", "test/e2e/**", "test/ha/**", ".github/workflows/ha-e2e.yml"]
   pull_request:
-    paths: ["blueprints/**", "test/e2e/**", ".github/workflows/ha-e2e.yml"]
+    paths: ["blueprints/**", "test/e2e/**", "test/ha/**", ".github/workflows/ha-e2e.yml"]
   workflow_dispatch:
     inputs:
       ha_version:
@@ -13,6 +13,21 @@ on:
         default: "stable"
 permissions: {}
 jobs:
+  fast-clock:
+    # The same blueprints inside Home Assistant core with a fast-forwarded clock: hours of silence, cooldowns, restarts.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.14" }
+      - name: Install Home Assistant core and its test helpers
+        run: |
+          pip install --quiet -r test/ha/requirements.txt
+          # the helpers do not pin this one, Home Assistant does
+          pip install --quiet "$(grep -i '^habluetooth=' "$(python -c 'import homeassistant, os; print(os.path.dirname(homeassistant.__file__))')/package_constraints.txt")"
+      - name: Blueprint tests
+        run: pytest -q -p no:cacheprovider --asyncio-mode=auto test/ha
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

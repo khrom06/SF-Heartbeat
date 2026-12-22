@@ -1,6 +1,21 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- **False "silent" on steady values.** The browser only knows when a value last changed. The card now asks the server when a suspect last reported before listing it.
+- **"All sensors reporting" with an empty list.** Nothing was watched for silence. The card now says "Nothing unavailable" and what is not checked; the number shown is the number of watched sensors.
+- **Blueprints: a sensor already silent when Home Assistant starts** was never announced nor repaired.
+- **Blueprints: a dead sensor hid the next ones** (a wrong entity id in the list was enough to silence everything). Each sensor now gets its own alert and its own repair.
+- **Repair: a failure during the cooldown was forgotten.** It is now repaired when the cooldown ends.
+- **Repair: a step that failed stopped everything**, including the "repair failed" message.
+- **Alert: "recovered" without any alert before it**, after a short gap or a restart.
+- Alert: with the reminder off, the automation no longer runs every hour.
+
+### Changed
+- Blueprints: the automation shows as "running" while a sensor is silent; the reminder is counted from the last message; new variable `new_names`; Home Assistant 2025.4 or later. **Import the blueprints again to get these fixes.**
+
+### Tests
+- `test/ha`: both blueprints in Home Assistant core with a fast-forwarded clock (19 tests), run in GitHub Actions.
 
 ## [1.1.0] - 2026-12-20
 ### Added
