@@ -147,15 +147,15 @@
     ed.hass = { language: "fr", states: {} };
     ed.setConfig({ type: "custom:sf-heartbeat-card", watch: ["sensor.a", { entity: "sensor.b", max_silence: 6 }], max_silence: 3, ignore: ["_rssi$"] });
     const f = ed.querySelector("ha-form"); check(!!f, "editor renders an ha-form");
-    eq(f.schema.map((x) => x.name), ["title", "watch", "max_silence", "scan_unavailable", "battery_threshold", "max_rows", "theme"], "editor fields");
+    eq(f.schema.map((x) => x.name), ["title", "watch", "max_silence", "scan_unavailable", "battery_threshold", "max_rows"], "editor fields");
     eq(f.data.watch, ["sensor.a", "sensor.b"], "editor shows entity ids of object entries"); eq(f.data.max_silence, 3, "editor shows the configured value"); eq(f.data.scan_unavailable, true, "editor default for scan_unavailable");
     eq(f.computeLabel(f.schema[1]), "Capteurs qui doivent continuer à répondre", "editor labels are translated (fr)");
     check(f.computeHelper(f.schema[1]).includes("YAML"), "helper text on the watch field");
     let out = null; ed.addEventListener("config-changed", (ev) => { out = ev.detail.config; });
-    f.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...f.data, watch: ["sensor.b", "sensor.z"], title: "", theme: "auto", max_rows: 5 } } }));
+    f.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...f.data, watch: ["sensor.b", "sensor.z"], title: "", max_rows: 5 } } }));
     check(out && out.type === "custom:sf-heartbeat-card", "config-changed carries the whole config, type included");
     eq(out.watch, [{ entity: "sensor.b", max_silence: 6 }, "sensor.z"], "per-entity limits survive an edit in the form");
-    eq(out.ignore, ["_rssi$"], "options the form does not show (ignore) are preserved"); check(!("title" in out) && !("theme" in out), "empty title and 'auto' theme are not written"); eq(out.max_rows, 5, "edited value reaches the config");
+    eq(out.ignore, ["_rssi$"], "options the form does not show (ignore) are preserved"); check(!("title" in out) && !("theme" in out), "empty title is not written"); eq(out.max_rows, 5, "edited value reaches the config");
     const labels = (L) => { const e2 = C.getConfigElement(); document.body.appendChild(e2); e2.hass = { language: L, states: {} }; e2.setConfig({}); const ff = e2.querySelector("ha-form"); return ff.schema.map((s) => ff.computeLabel(s)); };
     for (const L of T.LANGS) { const ls = labels(L); check(ls.every((x) => x && !/^(title|watch|max_silence|scan_unavailable|battery_threshold|max_rows|theme)$/.test(x)), "editor labels in " + L + ": " + ls.join("|")); }
     const e3 = C.getConfigElement(); document.body.appendChild(e3); e3.setConfig("oops"); e3.setConfig(null); check(!!e3.querySelector("ha-form") || true, "editor tolerates a non-object config");

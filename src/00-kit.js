@@ -88,32 +88,32 @@ const sfMoreInfo = (el, entityId) => el.dispatchEvent(new CustomEvent("hass-more
 // Re-rendering never loops: it happens on (a) a new signature, (b) setConfig, (c) the optional timer, nothing else.
 class SFCard extends HTMLElement {
   constructor() {
-    super(); this.attachShadow({ mode: "open" }); this._cfg = null; this._hass = null; this._sig = null; this._timer = null;
+    super(); this.attachShadow({ mode: "open" }); this._cfg = null; this._hass = null; this._sig = null; this._timer = null; this._eye = SFLook.card(this);
     this.shadowRoot.addEventListener("click", (ev) => { const el = ev.target.closest && ev.target.closest("[data-act]"); if (el && this.onAct) this.onAct(el, ev); });
     this.shadowRoot.addEventListener("keydown", (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches && ev.target.matches("[data-act][role=button]")) { ev.preventDefault(); ev.target.click(); } });
   }
   setConfig(c) { if (!c || typeof c !== "object") throw new Error("Invalid configuration"); this._cfg = this.normalize(c); this._sig = null; this._draw(); }
   set hass(h) {
     this._hass = h; if (!this._cfg || (this._hold && this._hold())) return;   // _hold: a subclass keeps its display while a finger is on a slider
-    const l = (h && h.locale) || {}, s = [this.signature(), this._lang(), l.number_format, l.time_format, this._theme(), this._opt("look"), this._opt("accent"), this._opt("motion")].join("~");
+    const l = (h && h.locale) || {}, s = [this.signature(), this._lang(), l.number_format, l.time_format, this._eye.hass(this._cfg, h), this._opt("motion")].join("~");
     if (s !== this._sig) { this._sig = s; this._draw(); }
   }
   get hass() { return this._hass; }
-  connectedCallback() { this._css = null; if (this._cfg && this._hass) { this._sig = null; this.hass = this._hass; } if (this.tick && !this._timer) this._timer = setInterval(() => this._draw(), this.tick); }
-  disconnectedCallback() { if (this._timer) { clearInterval(this._timer); this._timer = null; } }
+  _sfShared() { this._sig = null; if (this._hass) this.hass = this._hass; }   // the look of all the SF cards has changed (src/01-look.js)
+  connectedCallback() { this._css = null; this._eye.join(); if (this._cfg && this._hass) { this._sig = null; this.hass = this._hass; } if (this.tick && !this._timer) this._timer = setInterval(() => this._draw(), this.tick); }
+  disconnectedCallback() { this._eye.leave(); if (this._timer) { clearInterval(this._timer); this._timer = null; } }
   // Language: the card's own `language` option wins, otherwise the Home Assistant UI language (first two letters, e.g. zh-Hans -> zh).
   _lang() { const o = this._cfg && this._cfg.language; return typeof o === "string" && o ? o.slice(0, 2).toLowerCase() : sfLang(this._hass); }
   getCardSize() { return 3; }
-// Look shared with SF-Cards: the card's own option wins, then the variable of the Home Assistant theme (--sf-theme, --sf-look, --sf-accent, --sf-motion).
+// Look shared with SF-Cards: the colours and the style are read by src/01-look.js (the card, then the look of all the SF cards, then the Home Assistant theme). Here: the animations.
   _opt(k) {
     const own = this._cfg && this._cfg[k]; if (own !== undefined && own !== null && own !== "") return String(own).trim().toLowerCase();
     const th = this._hass && this._hass.themes;
     if (!this._css || this._css.th !== th) {   // read once per Home Assistant theme: getComputedStyle on every state change would be slow
-      const o = { th }; if (this.isConnected) { const cs = getComputedStyle(this.parentElement || this); for (const n of ["theme", "look", "accent", "motion"]) o[n] = cs.getPropertyValue("--sf-" + n).trim().replace(/['"]/g, "").toLowerCase(); this._css = o; } else return "";
+      const o = { th }; if (this.isConnected) { const cs = getComputedStyle(this.parentElement || this); for (const n of ["motion"]) o[n] = cs.getPropertyValue("--sf-" + n).trim().replace(/['"]/g, "").toLowerCase(); this._css = o; } else return "";
     }
     return this._css[k] || "";
   }
-  _theme() { const t = this._opt("theme"); if (t === "light" || t === "dark") return t; return this._hass && this._hass.themes && this._hass.themes.darkMode === false ? "light" : "dark"; }
   getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }   // sections view: as high as its content, never cut
   _draw() {
     if (!this._cfg) return;
@@ -121,17 +121,15 @@ class SFCard extends HTMLElement {
     const keep = ae && ae.id ? { id: ae.id, value: ae.value, s: ae.selectionStart, e: ae.selectionEnd } : null;
     // The focused button is found again after the rewrite by what it does (its data-* attributes), so the keyboard does not start again from the top.
     const same = ae && !ae.id && ae.dataset && ae.dataset.act ? JSON.stringify(ae.dataset) : "", alike = (r) => [...r.querySelectorAll("[data-act]")].filter((n) => JSON.stringify(n.dataset) === same), nth = same ? alike(root).indexOf(ae) : -1;
-    const acc = this._opt("accent"), pre = ["amber", "green", "pink", "red"].includes(acc) ? acc : "", hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(acc), rgb = hex && (hex[1].length === 3 ? [...hex[1]].map((x) => x + x) : hex[1].match(/../g)).map((x) => parseInt(x, 16)).join(" ");
-    for (const [k, v] of [["accent", pre], ["look", this._opt("look") === "calm" ? "calm" : ""], ["motion", ["off", "false", "none"].includes(this._opt("motion")) ? "off" : ""]]) if (v) this.setAttribute(k, v); else this.removeAttribute(k);
-    if (rgb) { this.style.setProperty("--sf-cyan", acc); this.style.setProperty("--sf-cyan-rgb", rgb); } else { this.style.removeProperty("--sf-cyan"); this.style.removeProperty("--sf-cyan-rgb"); }
-    this.setAttribute("theme", this._theme()); this.setAttribute("dir", this._lang() === "ar" ? "rtl" : "ltr");
+    this._eye.paint(this._cfg, this._hass); const mo = ["off", "false", "none"].includes(this._opt("motion")) ? "off" : ""; if (mo) this.setAttribute("motion", mo); else this.removeAttribute("motion");
+    this.setAttribute("dir", this._lang() === "ar" ? "rtl" : "ltr");
     let inner;
     try {
       const tag = this.tag ? this.tag() : null, ttl = this.title() || "";
       inner = `<div class="hud"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
         ${ttl || tag ? `<div class="head"><span class="grow">${sfEsc(ttl)}</span>${tag ? `<span class="tag ${tag.cls}">${sfEsc(tag.text)}</span>` : ""}</div>` : ""}${this.body()}</div>`;
     } catch (e) { inner = `<div class="hud"><div class="err">${sfEsc(this.constructor.name)}: ${sfEsc(e && e.message)}</div></div>`; }
-    const html = `<style>${SF_BASE_CSS}${this.css || ""}</style>${inner}`;
+    const html = `<style>${SF_BASE_CSS}${this.getAttribute("look") === "glass" ? SFLook.css : ""}${this.css || ""}</style>${inner}`;
     if (html === this._html) return;   // nothing new to show: the page is left alone (focus, animations, screen reader)
     this._html = html; root.innerHTML = html;
     // An alert already on screen is not announced again every time the card is rewritten.
@@ -140,6 +138,7 @@ class SFCard extends HTMLElement {
     if (keep) { const n = root.getElementById(keep.id); if (n) { if (n.value !== undefined && n.tagName === "INPUT" && n.type !== "range") n.value = keep.value; n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch (e) { /* not a text input */ } } }
   }
 }
+SFCard.sfLook = 1;   // tells the popups of SF-Cards that this card understands the colours and the Glass style
 // Loads Home Assistant's form components (the frontend loads them on demand: without this, an editor opened first shows an empty form).
 let _sfFormReady;
 function sfLoadHaForm() {
