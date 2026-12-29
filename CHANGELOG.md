@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.3.0] - 2026-12-29
 **Choose the colours and the style of the card, or of all your SF cards at once.**
 
 ### What you need to do
